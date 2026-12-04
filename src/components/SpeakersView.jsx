@@ -350,7 +350,9 @@ export default memo(function SpeakersView({ speakers, filterCh, filterSt, setFil
           const docs = extractMaterialLinks(sp.notes);
           const extraPhotos = extractPhotoLinks(sp.notes);
           const staffMemo = extractStaffNotes(sp.notes);
-          const isPhoto = sp.materialUrl && /\.(jpg|jpeg|png|webp)$/i.test(sp.materialUrl?.split("?")[0] || "");
+          // 顔写真①が空なら、追加の顔写真の1枚目をカードに出す
+          const mainPhotoUrl = sp.materialUrl || extraPhotos[0]?.url || '';
+          const isPhoto = mainPhotoUrl && /\.(jpg|jpeg|png|webp)$/i.test(mainPhotoUrl.split("?")[0] || "");
           // 依頼フォームの送付は「講師タスク」画面のメール/LINE/FAXボタンで記録されるほか、
           // 確認フォーム作成画面からのメール送信でも記録される。講師が実際に回答すると解除される。
           const formSentMeta = getTaskMeta(sp.speakerChecks, 'form_sent');
@@ -393,9 +395,9 @@ export default memo(function SpeakersView({ speakers, filterCh, filterSt, setFil
                         <img src={mascotSleep} alt="休会" style={{ width:"70%", height:"70%", objectFit:"contain" }} />
                       </div>
                     ) : isPhoto ? (
-                      <img loading="lazy" src={sp.materialUrl} alt={sp.speakerName}
+                      <img loading="lazy" src={mainPhotoUrl} alt={sp.speakerName}
                         style={{ width:"clamp(56px,8vw,80px)", height:"clamp(56px,8vw,80px)", objectFit:"cover", borderRadius:"50%", border:`3px solid #2563EB`, cursor:"pointer", display:"block" }}
-                        onClick={() => setFileModal({ url:sp.materialUrl, name:sp.materialName, speaker:sp })}
+                        onClick={() => setFileModal({ url:mainPhotoUrl, name:sp.materialName, speaker:sp })}
                         onError={e => { e.currentTarget.style.display="none"; }} />
                     ) : (
                       <div style={{ width:"clamp(56px,8vw,80px)", height:"clamp(56px,8vw,80px)", background:"#DDEAFF", borderRadius:"50%", display:"flex", alignItems:"center", justifyContent:"center", fontSize:"clamp(24px,4vw,36px)", color:"#2563EB", border:`3px solid #B3C2FF` }}>♟</div>
@@ -413,6 +415,13 @@ export default memo(function SpeakersView({ speakers, filterCh, filterSt, setFil
                           style={{ fontSize:"clamp(11px,1.5vw,14px)", background:"#FFF8E1", color:"#FF8F00", padding:"2px 8px", borderRadius:10, fontWeight:700, whiteSpace:"nowrap" }}>
                           📝 フォーム入力依頼中{formSentMeta?.method && `（${METHOD_LABELS[formSentMeta.method]}）`} {formPendingAt && formatDateTime(formPendingAt)}
                         </span>
+                      )}
+                      {formPending && (
+                        <button type="button" title="FAX・電話などで回答を受け取ったときに押すと、「フォーム入力依頼中」の表示が消えます"
+                          onClick={async () => { const ok = await updateSpeaker(sp.id, { speakerChecks: { ...(sp.speakerChecks || {}), form_recvd: { done: true, at: new Date().toISOString(), method: 'manual' } } }); if (ok) showToast("回答受領にしました ✓"); }}
+                          style={{ fontSize:"clamp(11px,1.5vw,14px)", background:"#fff", color:"#2E7D32", border:"1px solid #A5D6A7", padding:"2px 8px", borderRadius:10, fontWeight:700, whiteSpace:"nowrap", cursor:"pointer" }}>
+                          ✓ 回答を受け取った
+                        </button>
                       )}
                     </div>
                     {sp.speakerKana && <div style={{ fontSize:"clamp(12px,1.7vw,16px)", color:"#667085", marginBottom:3 }}>{sp.speakerKana}</div>}

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { CHAPTERS, DISTRICT_ID } from './constants';
 import { db, fromDB, toDB, toDBPatch, taskFromDB, taskToDB, emailFromDB, safeInsertTask, safeInsertTasks, safeUpdateTask } from './lib/supabase';
-import { diffFields, mergeSpeakerChecks } from './lib/speakerPatch';
+import { diffFields, mergeSpeakerChecks, promoteExtraPhoto, markManualReceipt } from './lib/speakerPatch';
 import { getChapter, formatDate, getWeekDates, realToday, buildSpeakerTasks, toDateStr, hasNextDayMs, titleBoxLines } from './utils';
 import { findSameSpeaker, hasSpeakerAnswer } from './lib/speakerGuard';
 import { OV, MOD, MH, BC, BG, BP } from './styles';
@@ -677,8 +677,11 @@ export default function App() {
     });
   }, [showToast, archiveSpeakerBackup]);
 
-  const addOrUpdateSpeaker = useCallback(async data => {
+  const addOrUpdateSpeaker = useCallback(async input => {
     setIsSaving(true);
+    // 顔写真②だけ入っていたら①へ移し、依頼中の講師に手入力したら「回答受領」にする
+    let data = promoteExtraPhoto(input);
+    if (data.id && editBaseRef.current && editBaseRef.current.id === data.id) data = markManualReceipt(editBaseRef.current, data);
     let savedSp = null;
     try {
       if (data.id) {

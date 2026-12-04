@@ -61,6 +61,7 @@ export default memo(function SpeakerForm({ initial, speakers, onSave, onClose, s
   const [photoUploading2, setPhotoUploading2] = useState(false);
   const [photoUploading3, setPhotoUploading3] = useState(false);
   const [uploadErr, setUploadErr] = useState('');
+  const [uploadNote, setUploadNote] = useState('');
   const [showDetail, setShowDetail] = useState(false);
   const fileInputRef  = useRef(null);
   const docInput1Ref  = useRef(null);
@@ -109,6 +110,7 @@ export default memo(function SpeakerForm({ initial, speakers, onSave, onClose, s
       const { data: { publicUrl } } = db.storage.from('speaker-files').getPublicUrl(path);
       // キャッシュバスター付きでURLを保存（同じパスでも画像差し替え時に反映されるため）
       set('materialUrl', `${publicUrl}?t=${Date.now()}`);
+      setUploadNote('');
       if (!form.materialName) set('materialName', `${safeName}_顔写真.${ext}`);
     } catch (err) {
       setUploadErr(`アップロード失敗: ${err.message}`);
@@ -159,6 +161,13 @@ export default memo(function SpeakerForm({ initial, speakers, onSave, onClose, s
   const handleExtraPhotoUpload = async (e, photoNum, setLoading, inputRef) => {
     const file = e.target.files[0];
     if (!file) return;
+    // 顔写真①が空なら、①として登録する（カードの顔写真・チラシは①を使うため）
+    if (!form.materialUrl) {
+      await handleFileUpload(e);
+      if (inputRef.current) inputRef.current.value = '';
+      setUploadNote('顔写真①が空いていたので、①として登録しました');
+      return;
+    }
     setLoading(true);
     setUploadErr('');
     try {
@@ -519,6 +528,7 @@ export default memo(function SpeakerForm({ initial, speakers, onSave, onClose, s
                 style={{ marginTop:8, width:80, height:80, objectFit:"cover", borderRadius:"50%", border:"3px solid #90CAF9", display:"block" }} />
             )}
             {uploadErr && <div style={{ marginTop:5, fontSize:"clamp(12px,1.4vw,14px)", color:"#B71C1C" }}>⚠ {uploadErr}</div>}
+            {uploadNote && <div style={{ marginTop:5, fontSize:"clamp(12px,1.4vw,14px)", color:"#2E7D32", fontWeight:700 }}>✓ {uploadNote}</div>}
           </div>
 
           <div style={{ gridColumn:"1/-1" }}>
