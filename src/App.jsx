@@ -103,6 +103,7 @@ const USER_CHAPTER_MAP = {
   'nakada45034503@gmail.com':    'kawaguchi_east', // 中田ひろし（川口東）
   'y.yukiyama@gmail.com':        'kawaguchi_east', // 雪山靖（川口東）
   'ohkih4701@gmail.com':         'kawaguchi_east', // 大木ひろみ（川口東）
+  'hirotatsu@legitemblem.jp':    'kawaguchi_east', // 佐野弘達（川口東・副事務長）
   'nishii@westoc.co.jp':         'todawarabi',     // 西井正憲（とだわらび）
   'kishida.e@gmail.com':         'todawarabi',     // 岸田悦男（とだわらび）
   'hirosisisi72@gmail.com':      'todawarabi',     // 木之下寛（とだわらび）
@@ -142,6 +143,7 @@ const USER_NAMES = {
   'nakada45034503@gmail.com':     '中田',
   'y.yukiyama@gmail.com':         '雪山',
   'ohkih4701@gmail.com':          '大木',
+  'hirotatsu@legitemblem.jp':     '佐野',
   'nishii@westoc.co.jp':          '西井',
   'kishida.e@gmail.com':          '岸田',
   'hirosisisi72@gmail.com':       '木之下',
