@@ -314,8 +314,10 @@ export default memo(function FormURLModal({ speaker: spProp, onClose, showToast,
     if (!hasNextDayMs || !displayDate) return '';
     const [y, m, d] = displayDate.split('-').map(Number);
     const next = new Date(y, m - 1, d + 1);
-    return `\n※ 翌日 ${formatDate(`${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,'0')}-${String(next.getDate()).padStart(2,'0')}`)} がモーニングセミナーです`;
-  }, [hasNextDayMs, displayDate]);
+    const nextStr = `${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,'0')}-${String(next.getDate()).padStart(2,'0')}`;
+    const no = msNumberOf(isNew ? form.chapterId : sp.chapterId, nextStr, chSettings.msBase, speakers);
+    return `\n※ 翌日 ${formatDate(nextStr)} がモーニングセミナー${no?.number ? `（第${no.number}回）` : ''}です`;
+  }, [hasNextDayMs, displayDate, isNew, form.chapterId, sp.chapterId, chSettings.msBase, speakers]);
 
   // 基礎講座・経営者の集いは「前夜」開催のため、単会の定例日（ch.dayName、＝翌朝MSの曜日）
   // をそのまま「毎週◯曜日」と書くと、この開催日自体の曜日と食い違って見える。
@@ -340,6 +342,8 @@ export default memo(function FormURLModal({ speaker: spProp, onClose, showToast,
     `【${ch?.name}単会 ${eventLabel}】講師依頼のご確認`,
   [ch, eventLabel]);
 
+  // モーニングセミナーは、第◯回を依頼メールに明記する（初期値が未設定なら書かない）
+  const msNoLine = msNo?.number ? `\n回　数：第${msNo.number}回` : '';
   // 基礎講座は、使うテキスト（第◯講）を依頼メールに明記する
   const kisoLine = isKiso ? `\nテキスト：${form.kisoNumber ? kisoTextOf({ kisoNumber: Number(form.kisoNumber) }) : '未定'}` : '';
 
@@ -353,7 +357,7 @@ export default memo(function FormURLModal({ speaker: spProp, onClose, showToast,
 このたびは、${ch?.name}単会 ${eventLabel}の講師をお引き受けいただき、誠にありがとうございます。
 
 開催日：${displayDate ? formatDate(displayDate) : '　　　年　　月　　日'}（${scheduleNote}）
-会　場：${venueNote}${kisoLine}${msDateLine}
+会　場：${venueNote}${msNoLine}${kisoLine}${msDateLine}
 
 下記の内容をご確認・ご回答いただけますようお願いいたします。
 
@@ -370,7 +374,7 @@ ${formUrl}
 ご不明な点がございましたら、お気軽にご連絡ください。
 
 ${sig}`;
-  }, [displayName, displayDate, ch, formUrl, matDL, sig, isKiso, msDateLine, eventLabel, scheduleNote, venueNote, kisoLine]);
+  }, [displayName, displayDate, ch, formUrl, matDL, sig, isKiso, msDateLine, eventLabel, scheduleNote, venueNote, kisoLine, msNoLine]);
 
   const copyUrl  = useCallback(() => { navigator.clipboard?.writeText(formUrl).catch(()=>{}); showToast('フォームURLをコピーしました 📋'); markSent(); }, [formUrl, showToast, markSent]);
   const copyMail = useCallback(() => { navigator.clipboard?.writeText(`件名：${mailSubject}\n\n${mailBody}`).catch(()=>{}); showToast('メール文をコピーしました 📧'); markSent(); clearDraft(); onClose(); }, [mailSubject, mailBody, showToast, markSent, clearDraft, onClose]);
