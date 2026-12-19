@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, memo, useCallback } from 'react';
 import { JIMU, KISO_CHAPTER_TITLES } from '../constants';
-import { getChapter, getSeminarType, formatDate, extractStaffNotes, toDateStr, parseDate, hasNextDayMs as getHasNextDayMs } from '../utils';
+import { getChapter, getSeminarType, formatDate, extractStaffNotes, toDateStr, parseDate, hasNextDayMs as getHasNextDayMs, msNumberOf } from '../utils';
 
 const weekdayOf = dateStr => dateStr ? `${"日月火水木金土"[parseDate(dateStr).getDay()]}曜日` : "";
 import { BP, BC, SEL, OV } from '../styles';
@@ -78,7 +78,7 @@ function Cb({ on, label }) {
   );
 }
 
-export default memo(function DocumentView({ speakers, docSpeaker, setDocSpeaker, today, chapterSettings, showToast }) {
+export default memo(function DocumentView({ speakers, docSpeaker, setDocSpeaker, today, chapterSettings, showToast, allSpeakers }) {
   const [sel, setSel] = useState(docSpeaker?.id || "");
   // 基礎講座・経営者の集いは前夜分／翌朝MS分の2枚の確認書を持つため、どちらを表示するかのタブ。
   // 講師管理画面の「MS」カードから開いた場合はMS側を初期表示にする。
@@ -294,6 +294,12 @@ export default memo(function DocumentView({ speakers, docSpeaker, setDocSpeaker,
           d.setDate(d.getDate() + 1);
           return toDateStr(d);
         })() : null;
+
+        // モーニングセミナーの「第◯回」（単会設定の初期値から自動で数える。初期値が未設定なら出さない）
+        const msNoText = dateStr => {
+          const r = msNumberOf(sp.chapterId, dateStr, chSettings.msBase, allSpeakers || speakers); // 休会の週を数えないため、全講師の一覧で数える
+          return r?.number ? `第${r.number}回` : '';
+        };
 
         // ── Section builders (shared) ──
 
@@ -563,6 +569,7 @@ export default memo(function DocumentView({ speakers, docSpeaker, setDocSpeaker,
                 {mkSpeaker(c2)}
                 <DocSection title="② 開催情報（モーニングセミナー）" color={c2}>
                   <DocRow label="講話日"         value={formatDate(msDateStr)}                           color={c2} />
+                  {msNoText(msDateStr) && <DocRow label="回数" value={`モーニングセミナー　${msNoText(msDateStr)}`} color={c2} />}
                   <DocRow label="講話単会名"      value={chSettings.name || ch.name}                     color={c2} />
                   <DocRow label="開催曜日・時間"  value={`${weekdayOf(msDateStr)}　${chSettings.msTime || ch.time}`}    color={c2} />
                   <DocRow label="開催場所"        value={chSettings.msVenue || ch.venue}                  color={c2} />
@@ -598,6 +605,7 @@ export default memo(function DocumentView({ speakers, docSpeaker, setDocSpeaker,
             {mkSpeaker(st.color, true)}
             <DocSection title="② 開催情報" color={st.color}>
               <DocRow label="講話日"          value={formatDate(sp.seminarDate)}                              color={st.color} />
+              {isMsType && msNoText(sp.seminarDate) && <DocRow label="回数" value={`モーニングセミナー　${msNoText(sp.seminarDate)}`} color={st.color} />}
               <DocRow label="講話単会名"      value={chSettings.name || ch.name}                              color={st.color} />
               {isMsType ? (
                 <DocRow label="開催曜日・時間"  value={`${weekdayOf(sp.seminarDate)}　${chSettings.msTime || ch.time}`}      color={st.color} />

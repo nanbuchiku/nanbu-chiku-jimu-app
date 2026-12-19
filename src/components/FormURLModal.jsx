@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useCallback, useEffect, memo } from 'react';
 import { CHAPTERS, SEMINAR_TYPES, KISO_CHAPTER_TITLES } from '../constants';
-import { getChapter, formatDate, getSeminarType, hasNextDayMs as getHasNextDayMs, kisoTextOf } from '../utils';
+import { getChapter, formatDate, getSeminarType, hasNextDayMs as getHasNextDayMs, kisoTextOf, msNumberOf } from '../utils';
 import { OV, MOD, MH, BC } from '../styles';
 import { printFaxForm } from '../faxPrint';
 
@@ -75,7 +75,93 @@ function KisoNumberPicker({ value, onChange }) {
   );
 }
 
-export default memo(function FormURLModal({ speaker: spProp, onClose, showToast, chapterSettings, updateSpeaker, onCreateSpeaker, onFindSame, onGoToList }) {
+// モーニングセミナーの「第◯回」。単会ごとに初期値（ある開催日＝第N回）を1回設定すれば、
+// あとは講話日を選ぶだけで自動で数える（単会の曜日ごとに1つずつ。休会の週は数えない）。
+function MsNumberBox({ chapterId, seminarDate, base, speakers, onSaveBase }) {
+  const [editing, setEditing] = useState(false);
+  const [input, setInput] = useState('');
+  const [saving, setSaving] = useState(false);
+  const ch = getChapter(chapterId);
+  const result = msNumberOf(chapterId, seminarDate, base, speakers);
+  const hasBase = !!(base?.date && Number(base?.number) > 0);
+  const showInput = !hasBase || editing;
+  const wrongDay = (() => {
+    if (!seminarDate) return false;
+    const [y, m, d] = seminarDate.split('-').map(Number);
+    return new Date(y, m - 1, d).getDay() !== ch?.day;
+  })();
+  // 単会・講話日を変えたら、入力中の内容は取り消す
+  useEffect(() => { setEditing(false); setInput(''); }, [chapterId, seminarDate]);
+
+  const n = Number(input);
+  const canSave = !!seminarDate && Number.isInteger(n) && n > 0 && !saving;
+  const save = async () => {
+    if (!canSave) return;
+    if (hasBase && !window.confirm(`${ch?.name}単会の回数の初期値を\n「${formatDate(seminarDate)}＝第${n}回」に変更します。\n\n他の日の回数も、これに合わせて変わります。よろしいですか？`)) return;
+    setSaving(true);
+    const ok = await onSaveBase?.(chapterId, seminarDate, n);
+    setSaving(false);
+    if (ok) { setEditing(false); setInput(''); }
+  };
+
+  const T = { fontSize:"clamp(13px,1.6vw,15px)" };
+  return (
+    <div>
+      <div style={{ ...T, fontWeight:800, color:"#4527A0", marginBottom:5 }}>モーニングセミナーは第　何回？</div>
+      {!showInput && (
+        <div style={{ background:"#fff", border:"2px solid #7E57C2", borderRadius:8, padding:"10px 12px" }}>
+          <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:8, flexWrap:"wrap" }}>
+            <span style={{ fontSize:"clamp(18px,2.6vw,24px)", fontWeight:800, color:"#263238" }}>
+              {!seminarDate ? <span style={{ ...T, color:"#78909C" }}>講話日を選ぶと表示されます</span>
+                : result?.kyukai ? <span style={{ ...T, color:"#E65100" }}>この日は休会として登録されています</span>
+                : result?.number ? `第${result.number}回`
+                : <span style={{ ...T, color:"#B71C1C" }}>数えられません（初期値より前すぎます）</span>}
+            </span>
+            <button type="button" onClick={() => { setEditing(true); setInput(result?.number ? String(result.number) : ''); }}
+              style={{ background:"#fff", color:"#4527A0", border:"1px solid #7E57C2", borderRadius:6, padding:"6px 12px", fontSize:"clamp(12px,1.4vw,14px)", fontWeight:700, cursor:"pointer" }}>
+              初期値を変更
+            </button>
+          </div>
+          <div style={{ fontSize:"clamp(11px,1.3vw,13px)", color:"#5E35B1", marginTop:4, lineHeight:1.6 }}>
+            初期値：{formatDate(base.date)}＝第{base.number}回 から自動で数えています（休会として登録した週は数えません）
+          </div>
+          {wrongDay && seminarDate && (
+            <div style={{ fontSize:"clamp(11px,1.3vw,13px)", color:"#B71C1C", marginTop:4, fontWeight:700 }}>
+              ⚠ 講話日が{ch?.dayName}ではありません。日付をご確認ください。
+            </div>
+          )}
+        </div>
+      )}
+      {showInput && (
+        <div style={{ background:"#fff", border:"2px solid #E53935", borderRadius:8, padding:"10px 12px" }}>
+          <div style={{ display:"flex", alignItems:"center", gap:6, flexWrap:"wrap" }}>
+            <span style={{ ...T, fontWeight:700 }}>{seminarDate ? formatDate(seminarDate) : '（講話日）'}は　第</span>
+            <input type="number" inputMode="numeric" min="1" aria-label="第何回" value={input} onChange={e => setInput(e.target.value)}
+              style={{ width:110, border:"1px solid #CE93D8", borderRadius:6, padding:"7px 9px", fontSize:"clamp(14px,1.8vw,16px)", fontWeight:700 }} />
+            <span style={{ ...T, fontWeight:700 }}>回</span>
+          </div>
+          <div style={{ display:"flex", gap:8, marginTop:8 }}>
+            <button type="button" disabled={!canSave} onClick={save}
+              style={{ flex:1, background: canSave ? "#7E57C2" : "#B0BEC5", color:"#fff", border:"none", borderRadius:6, padding:"9px", fontSize:"clamp(12px,1.5vw,14px)", fontWeight:800, cursor: canSave ? "pointer" : "not-allowed" }}>
+              {saving ? '保存中...' : '初期値に設定'}
+            </button>
+            {editing && (
+              <button type="button" onClick={() => { setEditing(false); setInput(''); }}
+                style={{ background:"#fff", color:"#4527A0", border:"1px solid #B39DDB", borderRadius:6, padding:"9px 14px", fontSize:"clamp(12px,1.5vw,14px)", fontWeight:700, cursor:"pointer" }}>
+                やめる
+              </button>
+            )}
+          </div>
+          <div style={{ fontSize:"clamp(11px,1.3vw,13px)", color:"#5E35B1", marginTop:6, lineHeight:1.6 }}>
+            {!seminarDate ? '先に講話日を選んでください。' : `講話日と回数を入れて「初期値に設定」を押すと、${ch?.name}単会の数え始めとして保存されます。次からは講話日を選ぶだけで自動で表示されます。`}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default memo(function FormURLModal({ speaker: spProp, onClose, showToast, chapterSettings, updateSpeaker, onCreateSpeaker, onFindSame, onGoToList, speakers, onSaveMsBase }) {
   const isNew = !spProp;
   const [createdId, setCreatedId] = useState(null);
   const [creating, setCreating] = useState(false);
@@ -248,6 +334,8 @@ export default memo(function FormURLModal({ speaker: spProp, onClose, showToast,
       ? (ch?.venue || '')
       : ((isNew ? form.venue : sp.venue) || '');
 
+  const msNo = isMs ? msNumberOf(isNew ? form.chapterId : sp.chapterId, displayDate, chSettings.msBase, speakers) : null;
+
   const mailSubject = useMemo(() =>
     `【${ch?.name}単会 ${eventLabel}】講師依頼のご確認`,
   [ch, eventLabel]);
@@ -391,6 +479,11 @@ ${sig}`;
                 })()}
               </div>
 
+              {!isKyukai && isMs && (
+                <div style={{ gridColumn:"1/-1" }}>
+                  <MsNumberBox chapterId={form.chapterId} seminarDate={form.seminarDate} base={chSettings.msBase} speakers={speakers} onSaveBase={onSaveMsBase} />
+                </div>
+              )}
               {!isKyukai && isKiso && (
                 <div style={{ gridColumn:"1/-1" }}>
                   <KisoNumberPicker value={form.kisoNumber} onChange={v => setForm(f => ({ ...f, kisoNumber: v }))} />
@@ -460,7 +553,7 @@ ${sig}`;
               <div style={{ background:"#7E57C2", color:"#fff", borderRadius:"50%", width:40, height:40, display:"flex", alignItems:"center", justifyContent:"center", fontSize:"clamp(20px,3vw,28px)", flexShrink:0 }}>📝</div>
               <div>
                 <div style={{ fontSize:"clamp(16px,2.4vw,20px)", fontWeight:800, color:"#4527A0" }}>{displayName || '（名前未入力）'} 様への確認フォーム</div>
-                <div style={{ fontSize:"clamp(12px,1.4vw,14px)", color:"#7E57C2", marginTop:2 }}>{ch?.name}単会　{displayDate ? formatDate(displayDate) : '日程未定'}</div>
+                <div style={{ fontSize:"clamp(12px,1.4vw,14px)", color:"#7E57C2", marginTop:2 }}>{ch?.name}単会　{displayDate ? formatDate(displayDate) : '日程未定'}{msNo?.number ? `　モーニングセミナー 第${msNo.number}回` : ''}</div>
               </div>
             </div>
             {!isNew && isKiso && (

@@ -12,7 +12,7 @@ import { MAX_FILES, DIRECT_BUDGET, fmtSize, prepareAttachment, planAttachments, 
 const MAIL_SEND_URL   = import.meta.env.VITE_MAIL_SEND_URL || '';
 const MAIL_SEND_TOKEN = import.meta.env.VITE_MAIL_SEND_TOKEN || '';
 
-export default memo(function EmailModal({ speaker: sp, defaultType, onClose, onDone, chapterSettings, showToast, onSaveSettings, scopeChapter }) {
+export default memo(function EmailModal({ speaker: sp, defaultType, onClose, onDone, chapterSettings, showToast, onSaveSettings, scopeChapter, allSpeakers }) {
   const ch = getChapter(sp.chapterId);
   const chSettings = chapterSettings?.[sp.chapterId] || {};
   const chEmail = chSettings.chapterEmail || '';
@@ -519,11 +519,11 @@ ${sig}`,
         {wantPdf && (
           <div aria-hidden="true" style={{ position:"fixed", left:-12000, top:0, width:900, pointerEvents:"none" }}>
             <div ref={docMainRef}>
-              <DocumentView speakers={[sp]} docSpeaker={{ ...sp, _virtualType: undefined }} setDocSpeaker={() => {}} today={new Date()} chapterSettings={chapterSettings} showToast={() => {}} />
+              <DocumentView speakers={[sp]} allSpeakers={allSpeakers} docSpeaker={{ ...sp, _virtualType: undefined }} setDocSpeaker={() => {}} today={new Date()} chapterSettings={chapterSettings} showToast={() => {}} />
             </div>
             {hasNextDayMs && (
               <div ref={docMsRef}>
-                <DocumentView speakers={[sp]} docSpeaker={{ ...sp, _virtualType: 'ms' }} setDocSpeaker={() => {}} today={new Date()} chapterSettings={chapterSettings} showToast={() => {}} />
+                <DocumentView speakers={[sp]} allSpeakers={allSpeakers} docSpeaker={{ ...sp, _virtualType: 'ms' }} setDocSpeaker={() => {}} today={new Date()} chapterSettings={chapterSettings} showToast={() => {}} />
               </div>
             )}
           </div>

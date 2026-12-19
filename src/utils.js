@@ -366,3 +366,32 @@ export function getSpeakerDeadlineFlags(sp, today) {
   });
   return flags;
 }
+
+// ── モーニングセミナーの「第◯回」 ─────────────────────────────
+// 単会ごとの初期値（ある開催日＝第N回）から、単会の曜日の週ごとに1つずつ数える。
+// 休会として登録した日（status==='kyukai'）は数えない。
+// 戻り値: { number } ／ 休会の日なら { kyukai:true } ／ 数えられないときは null
+export function msNumberOf(chapterId, dateStr, base, speakers) {
+  const baseNo = Number(base?.number);
+  if (!base?.date || !Number.isInteger(baseNo) || baseNo <= 0 || !dateStr) return null;
+  const ch = CHAPTERS.find(c => c.id === chapterId);
+  if (!ch) return null;
+  const DAY = 86400000;
+  const toDay = s => { const [y, m, d] = String(s).split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / DAY); };
+  const t = toDay(dateStr), b = toDay(base.date);
+  if (!Number.isFinite(t) || !Number.isFinite(b)) return null;
+  const kyukaiDays = new Set((speakers || [])
+    .filter(s => s.chapterId === chapterId && s.status === 'kyukai' && s.seminarDate)
+    .map(s => toDay(s.seminarDate)));
+  if (kyukaiDays.has(t)) return { kyukai: true };
+  if (t === b) return { number: baseNo };
+  // lo〜hi の間（両端は含まない）にある、単会の曜日で休会でない日を数える
+  const lo = Math.min(t, b), hi = Math.max(t, b);
+  const weekdayOf = day => (day + 4) % 7; // 1970-01-01 は木曜（4）
+  let d = lo + 1;
+  while (weekdayOf(d) !== ch.day) d++;
+  let held = 0;
+  for (; d < hi; d += 7) if (!kyukaiDays.has(d)) held++;
+  const number = t > b ? baseNo + held + 1 : baseNo - held - 1;
+  return number > 0 ? { number } : null;
+}

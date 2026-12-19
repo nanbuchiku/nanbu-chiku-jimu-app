@@ -403,12 +403,24 @@ export default function App() {
       );
       if (error) throw error;
       showToast("設定を保存しました ✓");
+      return true;
     } catch (e) {
       showToast("⚠ 設定の保存に失敗しました: " + (e?.message || ""));
+      return false;
     } finally {
       setSettingsSaving(false);
     }
   }, [chapterSettings, showToast]);
+
+  // モーニングセミナーの「第◯回」の初期値（ある開催日＝第N回）を単会設定に保存する。
+  // 他の設定を古い内容で上書きしないよう、保存の直前にDBの最新の設定を読み直す。
+  const saveMsBase = useCallback(async (chapterId, date, number) => {
+    const { data, error } = await db.from('chapter_settings').select('settings').eq('chapter_id', chapterId).maybeSingle();
+    if (error) { showToast("⚠ 設定を読み込めなかったため、保存しませんでした"); return false; }
+    const current = data?.settings ? { ...(DEFAULT_CHAPTER_SETTINGS[chapterId] || {}), ...data.settings } : (chapterSettings[chapterId] || {});
+    const msBase = { date, number: Number(number), setAt: new Date().toISOString(), setBy: currentUserName || authUser?.email || '' };
+    return saveChapterSettings(chapterId, { ...current, msBase });
+  }, [chapterSettings, saveChapterSettings, showToast, currentUserName, authUser]);
 
   useEffect(() => { if (authUser) { loadData(); loadSettings(); } }, [authUser]);
 
@@ -1544,8 +1556,8 @@ ${ch.name}単会事務局`;
       {settingsOpen && <SettingsModal chapterSettings={chapterSettings} onSave={saveChapterSettings} onClose={() => setSettingsOpen(false)} saving={settingsSaving} lockChapterId={scopeChapter} />}
       {showForm && <SpeakerForm key={editSpeaker?.id || 'new'} initial={editSpeaker} speakers={speakers} onSave={addOrUpdateSpeaker} onClose={onCloseForm} saving={isSaving} onEditExisting={onEditSpeaker} onGoToList={() => { onCloseForm(); setTab('speakers'); }} />}
       {inboxOpen && <FormInboxModal submissions={scopedSubmissions} error={subsError} loading={subsLoading} speakers={speakers} onApply={applySubmission} onReload={loadSubmissions} onClose={() => setInboxOpen(false)} />}
-      {emailModal && <EmailModal speaker={emailModal.speaker || emailModal} defaultType={emailModal.defaultType} onClose={onCloseEmail} onDone={onDoneEmail} chapterSettings={chapterSettings} showToast={showToast} onSaveSettings={saveChapterSettings} scopeChapter={scopeChapter} />}
-      {formUrlModal !== undefined && <FormURLModal speaker={formUrlModal} onClose={onCloseFormUrl} showToast={showToast} chapterSettings={chapterSettings} updateSpeaker={updateSpeaker} onCreateSpeaker={createSpeakerStub} onFindSame={findExistingSpeaker} onGoToList={() => { setFormUrlModal(undefined); setTab('speakers'); }} />}
+      {emailModal && <EmailModal speaker={emailModal.speaker || emailModal} defaultType={emailModal.defaultType} onClose={onCloseEmail} onDone={onDoneEmail} chapterSettings={chapterSettings} showToast={showToast} onSaveSettings={saveChapterSettings} scopeChapter={scopeChapter} allSpeakers={speakers} />}
+      {formUrlModal !== undefined && <FormURLModal speaker={formUrlModal} onClose={onCloseFormUrl} showToast={showToast} chapterSettings={chapterSettings} updateSpeaker={updateSpeaker} onCreateSpeaker={createSpeakerStub} onFindSame={findExistingSpeaker} speakers={speakers} onSaveMsBase={saveMsBase} onGoToList={() => { setFormUrlModal(undefined); setTab('speakers'); }} />}
 
       {lineModal && (
         <div style={OV} onClick={() => setLineModal(null)} role="presentation">
