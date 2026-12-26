@@ -384,6 +384,7 @@ export default memo(function SpeakersView({ speakers, filterCh, filterSt, setFil
 
                 {/* 1. 日付ブロック */}
                 <div style={{ flexShrink:0, width:"clamp(84px,11vw,116px)", textAlign:"center" }}>
+                  {msNo && <div style={{ fontSize:"clamp(12px,1.6vw,15px)", fontWeight:800, color:"#1565C0", marginBottom:2 }}>第{msNo}回</div>}
                   <div style={{ fontSize:"clamp(10px,1.4vw,13px)", color:"#98A2B3" }}>{displayDate || "日付未定"}</div>
                   {displayDate && <div style={{ fontSize:"clamp(20px,3.4vw,30px)", fontWeight:800, color:"#263238", lineHeight:1.15 }}>{displayDate.slice(5)}</div>}
                   <div style={{ fontSize:"clamp(11px,1.6vw,15px)", color:"#667085", marginBottom:6 }}>
@@ -393,7 +394,6 @@ export default memo(function SpeakersView({ speakers, filterCh, filterSt, setFil
                   <div style={{ marginTop:4 }}>
                     <span style={{ display:"inline-block", fontSize:"clamp(10px,1.4vw,13px)", fontWeight:700, color:"#fff", background:st.color, padding:"2px 8px", borderRadius:10 }}>{st.label}</span>
                   </div>
-                  {msNo && <div style={{ marginTop:3, fontSize:"clamp(11px,1.5vw,14px)", fontWeight:800, color:"#1565C0" }}>第{msNo}回</div>}
                   {daysUntil !== null && daysUntil >= 0 && daysUntil <= 14 && (
                     <div style={{ marginTop:4, fontSize:"clamp(10px,1.5vw,14px)", fontWeight:700, color: isToday ? "#B71C1C" : isUrgent ? "#E65100" : "#FF8F00" }}>{isToday ? "今日！" : `あと${daysUntil}日`}</div>
                   )}
