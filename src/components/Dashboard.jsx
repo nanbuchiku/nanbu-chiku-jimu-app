@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useCallback, useEffect, memo } from 'react';
 import { CHAPTERS, STATUS, SEMINAR_TYPES } from '../constants';
-import { getChapter, getSeminarType, toDateStr, parseDate, formatDate, formatDateTime, isTaskDone, getTaskMeta, hasNextDayMs, nextDateStr, msTitleOf, hasSeparateMsTitle } from '../utils';
+import { getChapter, getSeminarType, toDateStr, parseDate, formatDate, formatDateTime, isTaskDone, getTaskMeta, hasNextDayMs, rowHasNextDayMs, nextDateStr, msTitleOf, hasSeparateMsTitle } from '../utils';
 import { CARD, BSM, PILL, OV, MOD, MH, BC, BP, FS_MD, FS_SM, FS_XS } from '../styles';
 
 // id は講師タスク管理（utils.js buildSpeakerTasks）の「宿泊」カテゴリと共通のキー。
@@ -584,7 +584,7 @@ export default memo(function Dashboard({ speakers, tasks, weekDates, today, onVi
                 {msDates.map(dateStr => {
                   // 本物のMSの行がなければ、前夜（基礎講座・集いなど）の翌朝MSとして表示する
                   const realMs = monthSpeakers.find(s => (!s.seminarType || s.seminarType === "ms") && s.seminarDate === dateStr);
-                  const eve = speakers.find(s => s.chapterId === ch.id && s.status !== "cancelled" && hasNextDayMs(s.seminarType) && s.seminarDate && nextDateStr(s.seminarDate) === dateStr);
+                  const eve = speakers.find(s => s.chapterId === ch.id && s.status !== "cancelled" && rowHasNextDayMs(s) && s.seminarDate && nextDateStr(s.seminarDate) === dateStr);
                   const eveMs = realMs ? null : eve;
                   const sp = realMs || eve;
                   const rowTopic = realMs?.topic || (eve ? msTitleOf(eve) : '');

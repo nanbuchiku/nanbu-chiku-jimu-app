@@ -1,6 +1,6 @@
 import React, { useMemo, useState, memo } from 'react';
 import { CHAPTERS, STATUS } from '../constants';
-import { isSameDay, toDateStr, getSevenSetProgress, buildSpeakerTasks, isTaskDone, isKyukaiRecord, hasNextDayMs, getSeminarType, getChapter, msTitleOf, hasSeparateMsTitle, eveTitleOf } from '../utils';
+import { isSameDay, toDateStr, getSevenSetProgress, buildSpeakerTasks, isTaskDone, isKyukaiRecord, hasNextDayMs, rowHasNextDayMs, getSeminarType, getChapter, msTitleOf, hasSeparateMsTitle, eveTitleOf } from '../utils';
 import { BP, BC } from '../styles';
 import mascotSleep from '../assets/mascot-sleep.png';
 
@@ -91,7 +91,7 @@ export default memo(function CalendarView({ speakers, weekDates, weekOffset, set
       if (!sp.seminarDate) return;
       push(`${sp.chapterId}|${sp.seminarDate}`, sp);
       // 前夜開催タイプ（kiso/tsudoi）は、翌朝MS分としても同じ講師が登場する
-      if (hasNextDayMs(sp.seminarType)) {
+      if (rowHasNextDayMs(sp)) {
         const d = new Date(sp.seminarDate + 'T00:00:00');
         d.setDate(d.getDate() + 1);
         const msStr = toDateStr(d);

@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef, memo } from 'react';
 import { CHAPTERS, STATUS, SEMINAR_TYPES, KISO_CHAPTER_TITLES } from '../constants';
-import { getChapter, getSeminarType, toDateStr, extractMaterialLinks, extractPhotoLinks, buildSpeakerStoragePath, extractStaffNotes, hasNextDayMs as getHasNextDayMs } from '../utils';
+import { getChapter, getSeminarType, toDateStr, extractMaterialLinks, extractPhotoLinks, buildSpeakerStoragePath, extractStaffNotes, hasNextDayMs as getHasNextDayMs, isNextDayMsOff } from '../utils';
 import { OV, MOD, MH, BP, BC, INP } from '../styles';
 import { db } from '../lib/supabase';
 
@@ -493,11 +493,11 @@ export default memo(function SpeakerForm({ initial, speakers, onSave, onClose, s
           )}
           <div style={{ gridColumn:"1/-1" }}>
             <div style={{ fontSize:"clamp(12px,1.4vw,14px)", color:"#78909C", marginBottom:3, fontWeight:600 }}>
-              {getHasNextDayMs(form.seminarType) ? "テーマ（前夜）" : "テーマ"}
+              {(getHasNextDayMs(form.seminarType) && !isNextDayMsOff(form)) ? "テーマ（前夜）" : "テーマ"}
             </div>
             <input disabled={saving} type="text" style={{ ...INP, width:"100%", opacity: saving ? .6 : 1 }} placeholder="セミナーテーマ" value={form.topic || ""} onChange={e => set("topic", e.target.value)} />
           </div>
-          {getHasNextDayMs(form.seminarType) && (
+          {(getHasNextDayMs(form.seminarType) && !isNextDayMsOff(form)) && (
             <div style={{ gridColumn:"1/-1" }}>
               <div style={{ fontSize:"clamp(12px,1.4vw,14px)", color:"#78909C", marginBottom:3, fontWeight:600 }}>
                 翌日MSのテーマ
@@ -627,7 +627,7 @@ export default memo(function SpeakerForm({ initial, speakers, onSave, onClose, s
                   </div>
                 </div>
 
-                {getHasNextDayMs(form.seminarType) && (
+                {(getHasNextDayMs(form.seminarType) && !isNextDayMsOff(form)) && (
                   <div style={{ gridColumn:"1/-1" }}>
                     <div style={{ fontSize:"clamp(12px,1.4vw,14px)", color:"#78909C", marginBottom:3, fontWeight:600 }}>
                       翌日MSの内容要約（300字以内）

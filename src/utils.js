@@ -12,6 +12,11 @@ export const getSeminarType = id => {
 // カレンダー・メール文・確認書など、日付/曜日/翌日MSの有無を扱う箇所は必ずこれを使う。
 // 新しい前夜開催タイプを増やす場合は SEMINAR_TYPES 側に nextDayMs:true を足すだけでよい。
 export const hasNextDayMs = seminarType => !!getSeminarType(seminarType).nextDayMs;
+// 前夜開催の行で「翌朝MSだけ消した」もの（基礎講座は残し、翌朝MSは出さない）。
+// 印は speakerChecks._noNextDayMs（消した日時）。講師管理の翌朝MSカードの🗑で付き、基礎講座カードの「翌朝MSを戻す」で外れる。
+export const isNextDayMsOff = sp => !!sp?.speakerChecks?._noNextDayMs;
+// この行に翌朝MSがあるか（行ごとの判定。種別だけで決めず、翌朝MSを消した行は除く）
+export const rowHasNextDayMs = sp => !!sp && hasNextDayMs(sp.seminarType) && !isNextDayMsOff(sp);
 // 開催日の翌日（前夜開催の翌朝MSの日付）
 export const nextDateStr = dateStr => {
   const d = new Date(dateStr + 'T00:00:00');
@@ -30,7 +35,7 @@ export const kisoTextOf = sp => {
 export const eveTitleOf = sp => (sp?.seminarType === 'kiso' ? (kisoTextOf(sp) || sp?.topic || '') : (sp?.topic || ''));
 // 前夜と翌朝MSでタイトルが違うときだけ、両方を返す
 export const titlePairOf = sp => {
-  if (!sp || !hasNextDayMs(sp.seminarType)) return null;
+  if (!rowHasNextDayMs(sp)) return null;
   const eve = eveTitleOf(sp), ms = msTitleOf(sp);
   return eve && ms && eve !== ms ? { eve, ms } : null;
 };
@@ -53,7 +58,7 @@ export const titlesPlain = sp => {
 };
 // 翌朝MSのタイトルが前夜と別に入力されているか
 export const hasSeparateMsTitle = sp =>
-  !!sp && hasNextDayMs(sp.seminarType) && !!(sp.msTopic || '').trim() && (sp.msTopic || '').trim() !== (sp.topic || '').trim();
+  rowHasNextDayMs(sp) && !!(sp.msTopic || '').trim() && (sp.msTopic || '').trim() !== (sp.topic || '').trim();
 export const realToday = () => new Date();
 export const toDateStr = d => {
   const dt = typeof d === 'string' ? new Date(d + 'T00:00:00') : d;

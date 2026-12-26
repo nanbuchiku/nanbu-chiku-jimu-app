@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useCallback, useEffect, memo } from 'react';
 import { CHAPTERS, SEMINAR_TYPES, KISO_CHAPTER_TITLES } from '../constants';
-import { getChapter, formatDate, getSeminarType, hasNextDayMs as getHasNextDayMs, kisoTextOf, msNumberOf } from '../utils';
+import { getChapter, formatDate, getSeminarType, hasNextDayMs as getHasNextDayMs, rowHasNextDayMs, isNextDayMsOff, kisoTextOf, msNumberOf } from '../utils';
 import { OV, MOD, MH, BC } from '../styles';
 import { printFaxForm } from '../faxPrint';
 
@@ -286,8 +286,28 @@ export default memo(function FormURLModal({ speaker: spProp, onClose, showToast,
     // 講師が送信した直後の確認メールで、単会にもCCするための単会代表メール
     // （講師は未ログインでDBの設定を読めないため、URLに入れて渡す）
     if (chEmail) params.set('chmail', chEmail);
+    // 翌朝MSだけ消した行は、フォームでも翌朝MSの入力欄を出さない
+    if (!isNew && isNextDayMsOff(sp)) params.set('noms', '1');
+    // 宿泊「要」のときは、講師がお迎えの要否を判断できるよう、ホテルと会場の情報をフォームに出す
+    // （講師は未ログインで単会設定を読めないため、URLに入れて渡す。空の項目は入れない）
+    const lodgingVal = isNew ? form.lodging : toBinaryLodging(sp.lodging);
+    if (lodgingVal === '要') {
+      const put = (k, v) => { const t = String(v || '').trim(); if (t) params.set(k, t); };
+      const type = (isNew ? form.seminarType : sp.seminarType) || 'ms';
+      const nextMs = getHasNextDayMs(type) && !(!isNew && isNextDayMsOff(sp));
+      put('h_name', chSettings.hotelName); put('h_addr', chSettings.hotelAddress);
+      put('h_sta', chSettings.hotelStation); put('h_map', chSettings.hotelMapUrl);
+      const msVenue = { v: chSettings.msVenue || ch?.venue, a: chSettings.msAddress || ch?.address, m: chSettings.msMapUrl || ch?.mapUrl };
+      if (type === 'ms' || !type) {
+        put('v_name', msVenue.v); put('v_addr', msVenue.a); put('v_map', msVenue.m);
+      } else {
+        if (type === 'kiso') { put('v_name', chSettings.kisoVenue || ch?.venue); put('v_addr', chSettings.kisoAddress); put('v_map', chSettings.kisoMapUrl); }
+        else put('v_name', isNew ? form.venue : sp.venue);
+        if (nextMs) { put('m_name', msVenue.v); put('m_addr', msVenue.a); put('m_map', msVenue.m); }
+      }
+    }
     return `${BASE}?${params.toString()}`;
-  }, [isNew, form, sp, ch, chEmail]);
+  }, [isNew, form, sp, ch, chEmail, chSettings]);
 
   const displayName  = isNew ? form.speakerName : sp.speakerName;
   const displayDate  = isNew ? form.seminarDate : sp.seminarDate;
@@ -305,7 +325,8 @@ export default memo(function FormURLModal({ speaker: spProp, onClose, showToast,
 
   const seminarType = isNew ? form.seminarType : sp.seminarType;
   const isKiso = seminarType === 'kiso';
-  const hasNextDayMs = getHasNextDayMs(seminarType);
+  // 既存の行で翌朝MSだけ消したものは、翌朝MSの案内・入力欄を出さない
+  const hasNextDayMs = isNew ? getHasNextDayMs(seminarType) : rowHasNextDayMs(sp);
   const isMs = !seminarType || seminarType === 'ms';
   // 種別ラベル（ms=モーニングセミナー / kiso=倫理経営基礎講座 / それ以外＝自主企画の自由入力名）
   const eventLabel = isKiso ? '倫理経営基礎講座' : isMs ? 'モーニングセミナー' : getSeminarType(seminarType).label;
@@ -338,9 +359,27 @@ export default memo(function FormURLModal({ speaker: spProp, onClose, showToast,
 
   const msNo = isMs ? msNumberOf(isNew ? form.chapterId : sp.chapterId, displayDate, chSettings.msBase, speakers) : null;
 
+  // 前夜開催（基礎講座・経営者の集いなど）は翌朝MSも同時にお願いするため、件名・本文に「及びMS」を付ける
+  const subjectLabel = hasNextDayMs ? `${eventLabel}及びMS` : eventLabel;
+  const bodyLabel    = hasNextDayMs ? `${eventLabel}及びモーニングセミナー` : eventLabel;
+
+  // フォームの回答締切：講話月の2か月前の27日（チラシ締切＝前月10日に間に合わせるため）
+  const answerDL = useMemo(() => {
+    if (!displayDate) return null;
+    const [y, m] = displayDate.split('-').map(Number);
+    const dl = new Date(y, m - 1 - 2, 27);
+    const str = `${dl.getFullYear()}-${String(dl.getMonth()+1).padStart(2,'0')}-27`;
+    const now = new Date(); const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return { str, month: dl.getMonth() + 1, passed: dl < today };
+  }, [displayDate]);
+  const deadlineBlock = !answerDL ? '' : answerDL.passed
+    ? `━━━━━━━━━━━━━━━━━━━━━━\n■ 至急ご回答ください\n━━━━━━━━━━━━━━━━━━━━━━\nチラシ作成の都合上、お早めに下記フォームからご回答いただけますと幸いです。\n\n`
+    : `━━━━━━━━━━━━━━━━━━━━━━\n■ フォームのご回答締切：${formatDate(answerDL.str)}まで\n━━━━━━━━━━━━━━━━━━━━━━\nお手数ですが、上記の日までに下記フォームからご回答ください。\n\n`;
+  const subjectHead = !answerDL ? '' : answerDL.passed ? '【至急】' : `【締切${answerDL.month}月27日】`;
+
   const mailSubject = useMemo(() =>
-    `【${ch?.name}単会 ${eventLabel}】講師依頼のご確認`,
-  [ch, eventLabel]);
+    `${subjectHead}【${ch?.name}単会 ${subjectLabel}】講師依頼のご確認`,
+  [ch, subjectLabel, subjectHead]);
 
   // モーニングセミナーは、第◯回を依頼メールに明記する（初期値が未設定なら書かない）
   const msNoLine = msNo?.number ? `\n回　数：第${msNo.number}回` : '';
@@ -354,9 +393,9 @@ export default memo(function FormURLModal({ speaker: spProp, onClose, showToast,
     const numOffset = isKiso ? 1 : 2;
     return `${displayName || '　　　'} 様
 
-このたびは、${ch?.name}単会 ${eventLabel}の講師をお引き受けいただき、誠にありがとうございます。
+このたびは、${ch?.name}単会 ${bodyLabel}の講師をお引き受けいただき、誠にありがとうございます。
 
-開催日：${displayDate ? formatDate(displayDate) : '　　　年　　月　　日'}（${scheduleNote}）
+${deadlineBlock}開催日：${displayDate ? formatDate(displayDate) : '　　　年　　月　　日'}（${scheduleNote}）
 会　場：${venueNote}${msNoLine}${kisoLine}${msDateLine}
 
 下記の内容をご確認・ご回答いただけますようお願いいたします。
@@ -374,7 +413,7 @@ ${formUrl}
 ご不明な点がございましたら、お気軽にご連絡ください。
 
 ${sig}`;
-  }, [displayName, displayDate, ch, formUrl, matDL, sig, isKiso, msDateLine, eventLabel, scheduleNote, venueNote, kisoLine, msNoLine]);
+  }, [displayName, displayDate, ch, formUrl, matDL, sig, isKiso, msDateLine, bodyLabel, deadlineBlock, scheduleNote, venueNote, kisoLine, msNoLine]);
 
   const copyUrl  = useCallback(() => { navigator.clipboard?.writeText(formUrl).catch(()=>{}); showToast('フォームURLをコピーしました 📋'); markSent(); }, [formUrl, showToast, markSent]);
   const copyMail = useCallback(() => { navigator.clipboard?.writeText(`件名：${mailSubject}\n\n${mailBody}`).catch(()=>{}); showToast('メール文をコピーしました 📧'); markSent(); clearDraft(); onClose(); }, [mailSubject, mailBody, showToast, markSent, clearDraft, onClose]);

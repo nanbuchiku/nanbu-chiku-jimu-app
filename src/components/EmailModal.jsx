@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback, useRef, useEffect, memo } from 'react';
-import { getChapter, getSeminarType, formatDate, hasNextDayMs as getHasNextDayMs, titleBoxLines, titlesInSentence, titlesPlain } from '../utils';
+import { getChapter, getSeminarType, formatDate, rowHasNextDayMs, titleBoxLines, titlesInSentence, titlesPlain } from '../utils';
 import { OV, MOD, MH, BP, BC, BG, INP } from '../styles';
 import DocumentView, { elementToPdfBase64, makePdfFilename } from './DocumentView';
 import { db } from '../lib/supabase';
@@ -87,7 +87,7 @@ export default memo(function EmailModal({ speaker: sp, defaultType, onClose, onD
   // 前夜開催タイプ（基礎講座・経営者の集い）かどうかは一次情報(SEMINAR_TYPES.nextDayMs)を必ず参照する。
   // ここをisKisoだけで判定すると、経営者の集いの翌日MS情報が抜け落ちたり、
   // 単会の定例曜日（毎週◯曜日）が前夜の実際の曜日と食い違って表示される不具合になる。
-  const hasNextDayMs = getHasNextDayMs(sp.seminarType);
+  const hasNextDayMs = rowHasNextDayMs(sp);
   const kisoMsDateStr = useMemo(() => {
     if (!hasNextDayMs || !sp.seminarDate) return '';
     const [y, m, d] = sp.seminarDate.split('-').map(Number);

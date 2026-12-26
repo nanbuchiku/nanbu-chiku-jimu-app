@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { CHAPTERS, DISTRICT_ID } from './constants';
 import { db, fromDB, toDB, toDBPatch, taskFromDB, taskToDB, emailFromDB, safeInsertTask, safeInsertTasks, safeUpdateTask } from './lib/supabase';
 import { diffFields, mergeSpeakerChecks, promoteExtraPhoto, markManualReceipt } from './lib/speakerPatch';
-import { getChapter, formatDate, getWeekDates, realToday, buildSpeakerTasks, toDateStr, hasNextDayMs, titleBoxLines } from './utils';
+import { getChapter, formatDate, getWeekDates, realToday, buildSpeakerTasks, toDateStr, getSeminarType, hasNextDayMs, rowHasNextDayMs, titleBoxLines } from './utils';
 import { findSameSpeaker, hasSpeakerAnswer } from './lib/speakerGuard';
 import { OV, MOD, MH, BC, BG, BP } from './styles';
 import { initFontScale, applyFontScale, SCALE_OPTIONS, getCurrentScale } from './lib/fontScale';
@@ -683,13 +683,38 @@ export default function App() {
     };
     setConfirm({
       msg: `${sp ? speakerDeleteLabel(sp) : 'この講師データ'}\nを削除しますか？` +
-        (sp && hasNextDayMs(sp.seminarType) ? '\n（翌朝MSの分も一緒に消えます）' : ''),
+        (sp && rowHasNextDayMs(sp) ? '\n（翌朝MSの分も一緒に消えます）' : ''),
       warning: answered ? ANSWER_WARNING : null,
       okLabel: answered ? '回答ごと削除する' : null,
       danger: true,
       onOk: runDelete,
     });
   }, [showToast, archiveSpeakerBackup]);
+
+  // 前夜開催（基礎講座など）の「翌朝MS」だけを消す。前夜の行は残し、翌朝MSを出さない印を付ける
+  // （前夜と翌朝MSは同じ1行なので、行を消すと前夜の分まで消えてしまうため）
+  const deleteNextDayMs = useCallback(id => {
+    const sp = speakersRef.current.find(s => s.id === id);
+    if (!sp) return;
+    const ch = getChapter(sp.chapterId);
+    const msDate = sp.seminarDate ? formatDate(toDateStr(new Date(new Date(sp.seminarDate + 'T00:00:00').getTime() + 86400000))) : '';
+    setConfirm({
+      msg: `${ch.name}単会　${sp.speakerName || ''} 氏\n翌朝モーニングセミナー（${msDate}）の分だけを削除しますか？\n\n${getSeminarType(sp.seminarType).label}（${sp.seminarDate ? formatDate(sp.seminarDate) : ''}）の分は残ります。\n${getSeminarType(sp.seminarType).label}ごと消したいときは、${getSeminarType(sp.seminarType).label}のカードの🗑を押してください。`,
+      okLabel: '翌朝MSだけ削除する',
+      danger: true,
+      onOk: async () => {
+        const ok = await updateSpeaker(id, { speakerChecks: { ...(sp.speakerChecks || {}), _noNextDayMs: new Date().toISOString() } });
+        if (ok) showToast('翌朝MSの分だけ削除しました（基礎講座のカードの「↩ 翌朝MSを戻す」で戻せます）');
+      },
+    });
+  }, [showToast, updateSpeaker]);
+  const restoreNextDayMs = useCallback(async id => {
+    const sp = speakersRef.current.find(s => s.id === id);
+    if (!sp) return;
+    const { _noNextDayMs, ...rest } = sp.speakerChecks || {};
+    const ok = await updateSpeaker(id, { speakerChecks: rest });
+    if (ok) showToast('翌朝MSの分を戻しました ✓');
+  }, [showToast, updateSpeaker]);
 
   const addOrUpdateSpeaker = useCallback(async input => {
     setIsSaving(true);
@@ -1400,7 +1425,7 @@ ${ch.name}単会事務局`;
           <ErrorBoundary key={tab}>
             {tab === "dashboard" && <Dashboard speakers={scopedSpeakers} tasks={scopedTasks} weekDates={weekDates} today={today} onView={onViewDoc} setTab={setTab} onFormUrl={setFormUrlModal} onGoSpeakers={onGoSpeakers} onAddForDate={onAddSpeakerForDate} updateSpeaker={updateSpeaker} showToast={showToast} chapterSettings={chapterSettings} onOpenSettings={() => setSettingsOpen(true)} scopeChapter={scopeChapter} currentUserName={currentUserName} showTutorial={showTutorial} onCloseTutorial={closeTutorial} />}
             {tab === "calendar"  && <CalendarView speakers={speakers} weekDates={weekDates} weekOffset={weekOffset} setWeekOffset={setWeekOffset} today={today} onSpeaker={onViewDoc} onAddForDate={onAddSpeakerForDate} scopeChapter={scopeChapter} />}
-            {tab === "speakers"  && <SpeakersView speakers={scopedSpeakers} filterCh={filterCh} filterSt={filterSt} setFilterCh={onSetFilterCh} setFilterSt={onSetFilterSt} today={today} onEdit={onEditSpeaker} onDelete={deleteSpeaker} onDoc={onViewDoc} onEmail={setEmailModal} onFormUrl={setFormUrlModal} onLine={openLine} updateSpeaker={updateSpeaker} showToast={showToast} showConfirm={showConfirm} onAdd={onAddSpeaker} onDuplicate={onDuplicateSpeaker} onTasks={onOpenSpeakerTasks} onMerge={requestMerge} chapterSettings={chapterSettings} inboxPending={inboxPending} onOpenInbox={() => { setInboxOpen(true); loadSubmissions(); }} />}
+            {tab === "speakers"  && <SpeakersView speakers={scopedSpeakers} filterCh={filterCh} filterSt={filterSt} setFilterCh={onSetFilterCh} setFilterSt={onSetFilterSt} today={today} onEdit={onEditSpeaker} onDelete={deleteSpeaker} onDeleteNextMs={deleteNextDayMs} onRestoreNextMs={restoreNextDayMs} onDoc={onViewDoc} onEmail={setEmailModal} onFormUrl={setFormUrlModal} onLine={openLine} updateSpeaker={updateSpeaker} showToast={showToast} showConfirm={showConfirm} onAdd={onAddSpeaker} onDuplicate={onDuplicateSpeaker} onTasks={onOpenSpeakerTasks} onMerge={requestMerge} chapterSettings={chapterSettings} inboxPending={inboxPending} onOpenInbox={() => { setInboxOpen(true); loadSubmissions(); }} />}
             {tab === "document"  && <DocumentView speakers={speakers} docSpeaker={docSpeaker} setDocSpeaker={setDocSpeaker} today={today} chapterSettings={chapterSettings} showToast={showToast} showConfirm={showConfirm} />}
             {tab === "tasks"     && <TasksView tasks={scopedTasks} emails={emails} today={today} newTask={newTask} setNewTask={setNewTask} onToggle={onToggleTask} onDelete={onDeleteTask} onAdd={onAddTask} onAddBatch={onAddBatchTask} onUpdate={onUpdateTask} onDeleteDone={onDeleteDoneTasks} onAddTaskDirect={onAddTaskDirect} onAddTaskBatchDirect={onAddTaskBatchDirect} showToast={showToast} lockChapterId={scopeChapter} />}
             {tab === "sptasks"   && <SpeakerTasksView speakers={scopedSpeakers} today={today} updateSpeaker={updateSpeaker} showToast={showToast} onEmail={setEmailModal} onEdit={onEditSpeaker} currentUserName={currentUserName} focusId={focusSpeakerId} onFocusHandled={() => setFocusSpeakerId(null)} />}

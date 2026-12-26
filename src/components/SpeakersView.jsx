@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useCallback, useEffect, useRef, memo } from 'react';
 import { CHAPTERS, STATUS } from '../constants';
-import { getChapter, getSeminarType, toDateStr, extractStaffNotes, extractMaterialLinks, extractPhotoLinks, parseDate, buildMonthRanges, isTaskDone, getTaskMeta, formatDateTime, hasNextDayMs, isKyukaiRecord, msTitleOf, hasSeparateMsTitle, nextDateStr, eveTitleOf, kisoTextOf } from '../utils';
+import { getChapter, getSeminarType, toDateStr, extractStaffNotes, extractMaterialLinks, extractPhotoLinks, parseDate, buildMonthRanges, isTaskDone, getTaskMeta, formatDateTime, hasNextDayMs, rowHasNextDayMs, isNextDayMsOff, isKyukaiRecord, msTitleOf, hasSeparateMsTitle, nextDateStr, eveTitleOf, kisoTextOf } from '../utils';
 import { normalizeName } from '../lib/speakerGuard';
 
 const METHOD_LABELS = { mail: "メール", line: "LINE", fax: "ファックス" };
@@ -52,7 +52,7 @@ function getSmartMail(sp, today) {
   return { label:"📣 宣伝案内", type:"promo", bg:"#1565C0" };
 }
 
-export default memo(function SpeakersView({ speakers, filterCh, filterSt, setFilterCh, setFilterSt, today, onEdit, onDelete, onDoc, onEmail, onFormUrl, onLine, updateSpeaker, showToast, showConfirm, onAdd, onDuplicate, onTasks, onMerge, chapterSettings, inboxPending = 0, onOpenInbox }) {
+export default memo(function SpeakersView({ speakers, filterCh, filterSt, setFilterCh, setFilterSt, today, onEdit, onDelete, onDeleteNextMs, onRestoreNextMs, onDoc, onEmail, onFormUrl, onLine, updateSpeaker, showToast, showConfirm, onAdd, onDuplicate, onTasks, onMerge, chapterSettings, inboxPending = 0, onOpenInbox }) {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [dateRange, setDateRange] = useState(() => { try { return localStorage.getItem('sp_dateRange') || "all"; } catch { return "all"; } });
@@ -174,7 +174,7 @@ export default memo(function SpeakersView({ speakers, filterCh, filterSt, setFil
   const msTitleFromEve = useMemo(() => {
     const map = new Map();
     speakers.forEach(s => {
-      if (hasNextDayMs(s.seminarType) && s.seminarDate && s.speakerName) {
+      if (rowHasNextDayMs(s) && s.seminarDate && s.speakerName) {
         map.set(`${s.chapterId}__${(s.speakerName || '').trim()}__${nextDateStr(s.seminarDate)}`, msTitleOf(s));
       }
     });
@@ -196,7 +196,7 @@ export default memo(function SpeakersView({ speakers, filterCh, filterSt, setFil
     filtered.forEach(sp => {
       if (hasNextDayMs(sp.seminarType)) {
         expanded.push({ ...sp, _virtualKey: sp.id });
-        if (sp.seminarDate) {
+        if (sp.seminarDate && !isNextDayMsOff(sp)) {
           const d = new Date(sp.seminarDate + 'T00:00:00');
           d.setDate(d.getDate() + 1);
           const virtualDate = toDateStr(d);
@@ -363,6 +363,12 @@ export default memo(function SpeakersView({ speakers, filterCh, filterSt, setFil
           return (
             <div key={sp._virtualKey} style={{ background:"#fff", borderRadius:14, border:`1px solid #E2E8F0`, borderLeft:`8px solid ${st.color}`, boxShadow: isToday ? `0 0 0 2px #EF9A9A, 0 8px 24px rgba(15,35,71,.06)` : isUrgent ? `0 0 0 2px #FFE066, 0 8px 24px rgba(15,35,71,.06)` : "0 8px 24px rgba(15,35,71,.06)", padding:"clamp(10px,2vw,16px)", opacity: isPast ? 0.68 : 1 }}>
 
+              {sp._virtualType !== 'ms' && hasNextDayMs(sp.seminarType) && isNextDayMsOff(sp) && (
+                <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", fontSize:"clamp(11px,1.3vw,13px)", color:"#78909C", marginBottom:6 }}>
+                  <span>翌朝モーニングセミナーの分は削除済み</span>
+                  {onRestoreNextMs && <button onClick={() => onRestoreNextMs(sp.id)} style={{ background:"#fff", color:"#1565C0", border:"1px solid #90CAF9", borderRadius:6, padding:"2px 10px", fontSize:"clamp(11px,1.3vw,13px)", fontWeight:700, cursor:"pointer" }}>↩ 翌朝MSを戻す</button>}
+                </div>
+              )}
               {sp._virtualType === 'ms' && (
                 <div style={{ fontSize:"clamp(10px,1.3vw,12px)", color:"#98A2B3", marginBottom:6 }}>
                   ↳ {sp.seminarType === 'kiso' ? '基礎講座' : getSeminarType(sp.seminarType).label}（{sp.seminarDate}）と同時登録
@@ -533,7 +539,7 @@ export default memo(function SpeakersView({ speakers, filterCh, filterSt, setFil
                     style={{ background:"#1565C0", color:"#fff", border:"none", borderRadius:8, cursor:"pointer", fontSize:"clamp(11px,1.6vw,14px)", fontWeight:700, display:"flex", alignItems:"center", justifyContent:"center", gap:4, padding:"8px 14px", whiteSpace:"nowrap" }}>
                     ✎ 編集
                   </button>
-                  <button onClick={() => onDelete(sp.id)} title="削除" aria-label={`${sp.speakerName}を削除`}
+                  <button onClick={() => (sp._virtualType === 'ms' && onDeleteNextMs ? onDeleteNextMs(sp.id) : onDelete(sp.id))} title={sp._virtualType === 'ms' ? "翌朝MSの分だけ削除" : "削除"} aria-label={sp._virtualType === 'ms' ? `${sp.speakerName}の翌朝MSを削除` : `${sp.speakerName}を削除`}
                     style={{ background:"#FFEBEE", color:"#B71C1C", border:"1px solid #FFCDD2", borderRadius:8, cursor:"pointer", fontSize:"clamp(11px,1.6vw,14px)", fontWeight:700, display:"flex", alignItems:"center", justifyContent:"center", gap:4, padding:"8px 14px", whiteSpace:"nowrap" }}>
                     🗑 削除
                   </button>

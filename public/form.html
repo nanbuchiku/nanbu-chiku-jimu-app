@@ -52,6 +52,12 @@ header .sub { font-size: 12px; opacity: .8; margin-top: 6px; }
 .radio-item.selected, .check-item.selected { border-color: #1A3A6B; background: #E8EDF7; font-weight: 600; }
 
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.stay-info { background: #F1F8FF; border: 1px solid #90CAF9; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; font-size: 14px; color: #263238; line-height: 1.7; }
+.stay-info .stay-head { font-size: 13px; font-weight: 800; color: #1565C0; margin-bottom: 2px; }
+.stay-info .stay-block + .stay-block { border-top: 1px dashed #90CAF9; margin-top: 10px; padding-top: 10px; }
+.stay-info .stay-name { font-weight: 700; }
+.stay-info .stay-sub { font-size: 13px; color: #455A64; }
+.stay-info a { color: #1565C0; font-weight: 700; }
 @media (max-width: 480px) { .two-col { grid-template-columns: 1fr; } }
 
 .info-box { background: #E3F2FD; border-left: 4px solid #1565C0; border-radius: 6px; padding: 11px 14px; font-size: 12px; color: #1565C0; line-height: 1.7; }
@@ -322,6 +328,8 @@ header .sub { font-size: 12px; opacity: .8; margin-top: 6px; }
         </div>
 
         <div id="lodging-detail" style="display:none;">
+          <!-- ご宿泊予定のホテルと会場（事務局がフォーム作成時に単会設定から渡す） -->
+          <div id="stay-info" class="stay-info"></div>
           <div class="two-col">
             <div class="field">
               <label>禁煙ルーム希望</label>
@@ -332,7 +340,7 @@ header .sub { font-size: 12px; opacity: .8; margin-top: 6px; }
               </div>
             </div>
             <div class="field">
-              <label>お迎えの要否</label>
+              <label>お迎えの要否<span class="hint">ホテル ⇔ 会場</span></label>
               <div class="radio-group">
                 <label class="radio-item"><input type="radio" name="pickup" value="要"> 要</label>
                 <label class="radio-item"><input type="radio" name="pickup" value="不要"> 不要</label>
@@ -545,7 +553,40 @@ const urlLodging = urlParams.get('lodging') || '';
 // 領収証作成の要否も事務局がフォーム作成時に決める。「否」なら領収証欄自体を非表示・入力不要にする。
 const urlReceipt = urlParams.get('receipt') || '';
 // 基礎講座・経営者の集い・倫理経営講演会は前夜開催で、翌朝のモーニングセミナー分の入力欄も追加で出す
-const hasNextDayMs = urlType === 'kiso' || urlType === 'tsudoi' || urlType === 'koen';
+// （事務局アプリで翌朝MSだけ消した行は noms=1 が付き、翌朝MSの入力欄を出さない）
+const hasNextDayMs = (urlType === 'kiso' || urlType === 'tsudoi' || urlType === 'koen') && urlParams.get('noms') !== '1';
+
+// 宿泊「要」のときに出す、ご宿泊予定のホテルと会場の案内（値はフォームURLで渡される）
+function renderStayInfo() {
+  const box = document.getElementById('stay-info');
+  if (!box) return;
+  const p = k => (urlParams.get(k) || '').trim();
+  const safeUrl = u => /^https:\/\//i.test(u) ? u : '';
+  const block = (head, name, addr, sta, map) => {
+    if (!name && !addr && !map) return null;
+    const div = document.createElement('div'); div.className = 'stay-block';
+    const h = document.createElement('div'); h.className = 'stay-head'; h.textContent = head; div.appendChild(h);
+    if (name) { const n = document.createElement('div'); n.className = 'stay-name'; n.textContent = name; div.appendChild(n); }
+    if (addr) { const a = document.createElement('div'); a.className = 'stay-sub'; a.textContent = '住所：' + addr; div.appendChild(a); }
+    if (sta)  { const t = document.createElement('div'); t.className = 'stay-sub'; t.textContent = '最寄駅：' + sta; div.appendChild(t); }
+    const url = safeUrl(map);
+    if (url) { const l = document.createElement('a'); l.href = url; l.target = '_blank'; l.rel = 'noopener'; l.textContent = '📍 Googleマップで開く'; div.appendChild(l); }
+    return div;
+  };
+  const blocks = [];
+  const hotel = block('🏨 ご宿泊予定のホテル', p('h_name'), p('h_addr'), p('h_sta'), p('h_map'));
+  if (hotel) blocks.push(hotel);
+  else {
+    const div = document.createElement('div'); div.className = 'stay-block';
+    div.innerHTML = '<div class="stay-head">🏨 ご宿泊予定のホテル</div><div class="stay-sub">ホテルは決まり次第、事務局からご連絡いたします。</div>';
+    blocks.push(div);
+  }
+  const venue = block(p('m_name') || p('m_addr') ? '🏢 会場（前夜）' : '🏢 会場', p('v_name'), p('v_addr'), '', p('v_map'));
+  if (venue) blocks.push(venue);
+  const msVenue = block('🏢 会場（翌朝モーニングセミナー）', p('m_name'), p('m_addr'), '', p('m_map'));
+  if (msVenue) blocks.push(msVenue);
+  box.replaceChildren(...blocks);
+}
 
 const SEMINAR_LABELS = { ms:'モーニングセミナー', kiso:'倫理経営基礎講座', koen:'倫理経営講演会', tsudoi:'経営者の集い', evening:'イブニングセミナー', other:'自主企画' };
 
@@ -629,6 +670,7 @@ document.addEventListener('DOMContentLoaded', () => {
     fixedEl.style.display = 'block';
     document.getElementById('lodging-detail').style.display = urlLodging === '要' ? 'block' : 'none';
   }
+  renderStayInfo();
 
   if (speakerId) {
     const infoBox = document.querySelector('#page1 .info-box');

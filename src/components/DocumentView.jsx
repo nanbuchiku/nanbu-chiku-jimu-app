@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, memo, useCallback } from 'react';
 import { JIMU, KISO_CHAPTER_TITLES } from '../constants';
-import { getChapter, getSeminarType, formatDate, extractStaffNotes, toDateStr, parseDate, hasNextDayMs as getHasNextDayMs, msNumberOf } from '../utils';
+import { getChapter, getSeminarType, formatDate, extractStaffNotes, toDateStr, parseDate, rowHasNextDayMs, msNumberOf } from '../utils';
 
 const weekdayOf = dateStr => dateStr ? `${"日月火水木金土"[parseDate(dateStr).getDay()]}曜日` : "";
 import { BP, BC, SEL, OV } from '../styles';
@@ -157,7 +157,7 @@ export default memo(function DocumentView({ speakers, docSpeaker, setDocSpeaker,
     try {
       // 基礎講座・経営者の集い・倫理経営講演会は前夜分とMS分の2枚を添付する
       // （表示中でない側はdisplay:noneでPDF化できないため、タブを切り替えて順に生成し、最後に元へ戻す）
-      const twoDocs = getHasNextDayMs(sp.seminarType);
+      const twoDocs = rowHasNextDayMs(sp);
       const gen = async (tab) => {
         setDocTab(tab);
         await new Promise(r => setTimeout(r, 200));
@@ -279,7 +279,7 @@ export default memo(function DocumentView({ speakers, docSpeaker, setDocSpeaker,
         const isKiso = sp.seminarType === "kiso";
         const isTsudoi = sp.seminarType === "tsudoi";
         // 前夜開催タイプ（基礎講座・経営者の集い）は、翌朝のモーニングセミナー分の確認書も同時に作成する
-        const hasNextDayMs = getHasNextDayMs(sp.seminarType);
+        const hasNextDayMs = rowHasNextDayMs(sp);
         const st    = getSeminarType(sp.seminarType || "ms");
         const stMs  = getSeminarType("ms");
         const stKiso = getSeminarType("kiso");
