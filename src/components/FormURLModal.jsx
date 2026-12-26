@@ -33,7 +33,7 @@ function getMailLabel(fromEmail) {
 
 const DRAFT_KEY = 'formurl_draft_v1';
 const EMPTY_FORM = {
-  chapterId: 'kawaguchi', speakerName: '', speakerUnit: '',
+  chapterId: 'kawaguchi', speakerName: '', speakerKana: '', speakerUnit: '',
   seminarDate: '', seminarType: 'ms', role: '', email: '', lodging: '不要', receiptNeeded: '要', kisoNumber: '',
 };
 function loadDraft() {
@@ -171,6 +171,7 @@ export default memo(function FormURLModal({ speaker: spProp, onClose, showToast,
   const [form, setForm] = useState({
     chapterId:   draft?.chapterId   ?? spProp?.chapterId   ?? 'kawaguchi',
     speakerName: draft?.speakerName ?? spProp?.speakerName ?? '',
+    speakerKana: draft?.speakerKana ?? spProp?.speakerKana ?? '',
     speakerUnit: draft?.speakerUnit ?? spProp?.speakerUnit ?? '',
     seminarDate: draft?.seminarDate ?? spProp?.seminarDate ?? '',
     seminarType: draft?.seminarType ?? spProp?.seminarType ?? 'ms',
@@ -232,7 +233,7 @@ export default memo(function FormURLModal({ speaker: spProp, onClose, showToast,
     if (!canGenerate) return;
     if (isNew) {
       const fields = {
-        chapterId: form.chapterId, speakerName: form.speakerName, speakerUnit: form.speakerUnit,
+        chapterId: form.chapterId, speakerName: form.speakerName, speakerKana: form.speakerKana, speakerUnit: form.speakerUnit,
         seminarDate: form.seminarDate, seminarType: form.seminarType, role: form.role, email: form.email,
         lodging: form.lodging, receiptNeeded: form.receiptNeeded,
         venue: form.venue, eventTime: form.eventTime,
@@ -279,6 +280,7 @@ export default memo(function FormURLModal({ speaker: spProp, onClose, showToast,
       ch:     (isNew ? form.chapterId   : sp.chapterId)    || '',
       type:   (isNew ? form.seminarType : sp.seminarType)  || 'ms',
       ethics: (isNew ? form.role        : sp.role)         || '',
+      kana:   (isNew ? form.speakerKana : sp.speakerKana)  || '',
       email:  (isNew ? form.email       : sp.email)        || '',
       lodging: isNew ? form.lodging : toBinaryLodging(sp.lodging),
       receipt: isNew ? form.receiptNeeded : (sp.receiptNeeded || '要'),
@@ -548,6 +550,15 @@ ${sig}`;
                 <div style={{ gridColumn:"1/-1" }}>
                   <label style={LB}>講師名 *</label>
                   <input type="text" style={INP2} placeholder="例：山田 太郎" value={form.speakerName} onChange={e => setForm(f => ({ ...f, speakerName: e.target.value }))} />
+                </div>
+                <div style={{ gridColumn:"1/-1" }}>
+                  <label style={LB}>ふりがな</label>
+                  <input type="text" style={INP2} placeholder="例：やまだ たろう" value={form.speakerKana} onChange={e => setForm(f => ({ ...f, speakerKana: e.target.value }))} />
+                </div>
+                <div style={{ gridColumn:"1/-1" }}>
+                  <label style={LB}>法人会役職</label>
+                  <input type="text" style={INP2} placeholder="例：会長・専任幹事・幹事 など" value={form.role} onChange={e => setForm(f => ({ ...f, role: e.target.value }))} />
+                  <div style={{ fontSize:"clamp(11px,1.3vw,13px)", color:"#7E57C2", marginTop:3 }}>講話日当日の役職。分からなければ空欄で構いません（講師がフォームで入力します）</div>
                 </div>
                 <div style={{ gridColumn:"1/-1" }}>
                   <label style={LB}>所属法人会名</label>

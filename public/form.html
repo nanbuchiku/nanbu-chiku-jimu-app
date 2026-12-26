@@ -546,6 +546,8 @@ const urlUnit    = urlParams.get('unit')  || '';
 const urlDate    = urlParams.get('date')  || '';
 const urlType    = urlParams.get('type')  || '';
 const urlEthics  = urlParams.get('ethics')|| '';
+// ふりがなは事務局がフォーム作成時に入れていれば、最初から入れておく
+const urlKana    = urlParams.get('kana')  || '';
 const urlEmail   = urlParams.get('email') || '';
 // 宿泊要否は誤解を避けるため講師本人には選ばせず、事務局がフォーム作成時に決める。
 // 値が渡っていれば固定表示にする（古いリンク＝値なしの場合のみ講師に確認する）
@@ -609,6 +611,7 @@ document.addEventListener('DOMContentLoaded', () => {
     set('ev-type',   SEMINAR_LABELS[urlType] || urlType);
     // 法人会役職は講師本人が入力。万一URLで渡された場合のみ初期値として補完
     const ethEl = document.getElementById('ethics'); if (ethEl && urlEthics) ethEl.value = urlEthics;
+    const kanaEl = document.getElementById('speakerKana'); if (kanaEl && urlKana && !kanaEl.value) kanaEl.value = urlKana;
     if (hasNextDayMs && urlDate) {
       const d2 = new Date(urlDate + 'T00:00:00');
       d2.setDate(d2.getDate() + 1);
@@ -674,7 +677,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (speakerId) {
     const infoBox = document.querySelector('#page1 .info-box');
-    if (infoBox) infoBox.innerHTML = '⏳ 以前の回答内容を読み込み中...';
+    if (infoBox) { infoBoxOriginal = infoBox.innerHTML; infoBox.innerHTML = '⏳ 以前の回答内容を読み込み中...'; }
     prefillFromDB().finally(() => { try { restoreDraft(); } catch (e) { console.error(e); } });
   } else {
     try { restoreDraft(); } catch (e) { console.error(e); }
@@ -683,6 +686,8 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // 更新フォーム: 既存回答を取得して事前入力
+// 読み込み前の案内文（回答がまだ無いときに元へ戻すため）
+let infoBoxOriginal = '';
 async function prefillFromDB() {
   try {
     // テーブルへの直接SELECTはanonに許可していないため、id指定1件だけを返す専用関数(RPC)経由で取得
@@ -773,8 +778,13 @@ async function prefillFromDB() {
       if (pum) triggerRadio('photoUse', pum[1].trim());
     }
 
+    // 講師がまだ回答していない（事務局が入れた項目だけの）ときは「以前の回答」とは言わず、元の案内に戻す
+    const notesAnswered = /【(内容要約|交通手段|単会で準備|禁煙ルーム|領収証|顔写真の使用範囲)/.test(data.notes || '');
+    const answered = !!(data.topic || data.ms_topic || data.company || data.company_role || data.phone || data.material_url || data.print_required || notesAnswered);
     const infoBox = document.querySelector('#page1 .info-box');
-    if (infoBox) infoBox.innerHTML = '🔄 以前の回答内容を読み込みました。変更が必要な箇所のみご修正のうえ、再度送信してください。';
+    if (infoBox) infoBox.innerHTML = answered
+      ? '🔄 以前の回答内容を読み込みました。変更が必要な箇所のみご修正のうえ、再度送信してください。'
+      : (infoBoxOriginal || infoBox.innerHTML);
     if (data.material_url) {
       const photoLabel = document.querySelector('#f-photo label');
       if (photoLabel) {

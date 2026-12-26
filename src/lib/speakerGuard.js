@@ -22,5 +22,6 @@ export function findSameSpeaker(rows, { chapterId, seminarDate, speakerName }, e
 // 講師のフォーム回答や、消すと困る入力が入っている行か
 export function hasSpeakerAnswer(sp) {
   if (!sp) return false;
-  return isTaskDone(sp.speakerChecks, 'form_recvd') || !!(sp.topic || sp.speakerKana || sp.materialUrl);
+  // ふりがなはフォーム作成時に事務局が入れることもあるため、回答の印にはしない
+  return isTaskDone(sp.speakerChecks, 'form_recvd') || !!(sp.topic || sp.materialUrl);
 }

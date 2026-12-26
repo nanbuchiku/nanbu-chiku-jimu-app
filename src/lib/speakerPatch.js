@@ -41,8 +41,9 @@ export function promoteExtraPhoto(sp) {
 }
 
 // 依頼中の講師に、事務局が手入力（FAXなど）で回答内容を入れたら「回答受領」の印を付ける
+// （ふりがなはフォーム作成時に事務局が入れることもあるため、回答の印にはしない）
 const answerParts = sp => [
-  sp?.topic, sp?.speakerKana, sp?.materialUrl,
+  sp?.topic, sp?.materialUrl,
   extractSummary(sp?.notes), extractPhotoLinks(sp?.notes).length ? 'photo' : '',
 ];
 export function markManualReceipt(base, next) {
