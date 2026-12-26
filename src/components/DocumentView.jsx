@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, memo, useCallback } from 'react';
 import { JIMU, KISO_CHAPTER_TITLES } from '../constants';
-import { getChapter, getSeminarType, formatDate, extractStaffNotes, toDateStr, parseDate, rowHasNextDayMs, msNumberOf } from '../utils';
+import { getChapter, getSeminarType, formatDate, extractStaffNotes, toDateStr, parseDate, rowHasNextDayMs, msNumberOf, makeMsNumberer, nextDateStr } from '../utils';
 
 const weekdayOf = dateStr => dateStr ? `${"日月火水木金土"[parseDate(dateStr).getDay()]}曜日` : "";
 import { BP, BC, SEL, OV } from '../styles';
@@ -106,6 +106,8 @@ export default memo(function DocumentView({ speakers, docSpeaker, setDocSpeaker,
     recentIds.map(id => speakers.find(x => x.id === id)).filter(Boolean),
     [recentIds, speakers]
   );
+  // 一覧（講師を選ぶプルダウン）に「第◯回」を出すため
+  const msNoOf = useMemo(() => makeMsNumberer(chapterSettings, allSpeakers || speakers), [chapterSettings, allSpeakers, speakers]);
   const sortedSpeakers = useMemo(
     () => [...speakers].sort((a, b) => new Date(a.seminarDate) - new Date(b.seminarDate)),
     [speakers]
@@ -203,7 +205,11 @@ export default memo(function DocumentView({ speakers, docSpeaker, setDocSpeaker,
           <option value="">── 講師を選択 ──</option>
           {sortedSpeakers.map(sp => {
             const ch = getChapter(sp.chapterId);
-            return <option key={sp.id} value={sp.id}>{sp.seminarDate} | {ch.name} | {sp.speakerName}</option>;
+            // MSの行は当日の回数、基礎講座などは翌朝MSの回数を添える
+            const no = msNoOf(sp.chapterId, sp.seminarType, sp.seminarDate);
+            const nextNo = !no && rowHasNextDayMs(sp) && sp.seminarDate ? msNoOf(sp.chapterId, 'ms', nextDateStr(sp.seminarDate)) : null;
+            const noText = no ? ` | 第${no}回` : nextNo ? ` | 翌朝MS 第${nextNo}回` : '';
+            return <option key={sp.id} value={sp.id}>{sp.seminarDate} | {ch.name} | {sp.speakerName}{noText}</option>;
           })}
         </select>
         {recentSpeakers.length > 0 && (

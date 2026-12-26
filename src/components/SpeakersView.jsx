@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useCallback, useEffect, useRef, memo } from 'react';
 import { CHAPTERS, STATUS } from '../constants';
-import { getChapter, getSeminarType, toDateStr, extractStaffNotes, extractMaterialLinks, extractPhotoLinks, parseDate, buildMonthRanges, isTaskDone, getTaskMeta, formatDateTime, hasNextDayMs, rowHasNextDayMs, isNextDayMsOff, isKyukaiRecord, msTitleOf, hasSeparateMsTitle, nextDateStr, eveTitleOf, kisoTextOf } from '../utils';
+import { getChapter, getSeminarType, toDateStr, extractStaffNotes, extractMaterialLinks, extractPhotoLinks, parseDate, buildMonthRanges, isTaskDone, getTaskMeta, formatDateTime, hasNextDayMs, rowHasNextDayMs, isNextDayMsOff, isKyukaiRecord, msTitleOf, hasSeparateMsTitle, nextDateStr, eveTitleOf, kisoTextOf, makeMsNumberer } from '../utils';
 import { normalizeName } from '../lib/speakerGuard';
 
 const METHOD_LABELS = { mail: "メール", line: "LINE", fax: "ファックス" };
@@ -52,7 +52,7 @@ function getSmartMail(sp, today) {
   return { label:"📣 宣伝案内", type:"promo", bg:"#1565C0" };
 }
 
-export default memo(function SpeakersView({ speakers, filterCh, filterSt, setFilterCh, setFilterSt, today, onEdit, onDelete, onDeleteNextMs, onRestoreNextMs, onDoc, onEmail, onFormUrl, onLine, updateSpeaker, showToast, showConfirm, onAdd, onDuplicate, onTasks, onMerge, chapterSettings, inboxPending = 0, onOpenInbox }) {
+export default memo(function SpeakersView({ speakers, filterCh, filterSt, setFilterCh, setFilterSt, today, onEdit, onDelete, onDeleteNextMs, onRestoreNextMs, onDoc, onEmail, onFormUrl, onLine, updateSpeaker, showToast, showConfirm, onAdd, onDuplicate, onTasks, onMerge, chapterSettings, inboxPending = 0, onOpenInbox, allSpeakers }) {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [dateRange, setDateRange] = useState(() => { try { return localStorage.getItem('sp_dateRange') || "all"; } catch { return "all"; } });
@@ -218,21 +218,26 @@ export default memo(function SpeakersView({ speakers, filterCh, filterSt, setFil
     return expanded;
   }, [filtered, sortCol, sortDir, realMsKeys]);
 
+  // モーニングセミナーの「第◯回」（単会設定の初期値から数える。休会の週を数えないため全講師の一覧で数える）
+  const msNoOf = useMemo(() => makeMsNumberer(chapterSettings, allSpeakers || speakers), [chapterSettings, allSpeakers, speakers]);
+  const msNoOfRow = useCallback(sp => msNoOf(sp.chapterId, sp._virtualType || sp.seminarType, sp._virtualDate || sp.seminarDate), [msNoOf]);
+
   const exportCSV = useCallback(() => {
-    const headers = ["開催日","単会","セミナー種別","講師名","ふりがな","所属法人会名","法人会役職","勤務先","勤務先役職名","テーマ","ステータス","メール","電話","前泊","資料印刷","資料URL","資料ファイル名","お酒","栞・条","講話後メモ","スタッフメモ"];
+    const headers = ["開催日","単会","セミナー種別","MS回数","講師名","ふりがな","所属法人会名","法人会役職","勤務先","勤務先役職名","テーマ","ステータス","メール","電話","前泊","資料印刷","資料URL","資料ファイル名","お酒","栞・条","講話後メモ","スタッフメモ"];
     // 基礎講座・経営者の集いは、講師管理の表示と同じく翌朝MS分も1行として分けて出力する（同一レコードIDのまま2行になる）
     const rows = displayList.map(sp => {
       const ch = getChapter(sp.chapterId);
       const displayDate = sp._virtualDate || sp.seminarDate;
       const displayType = sp._virtualType || sp.seminarType;
-      return [displayDate, ch.name, getSeminarType(displayType || "ms").label, sp.speakerName, sp.speakerKana, sp.speakerUnit, sp.role, sp.company, sp.companyRole, titleFor(sp), STATUS[sp.status]?.label || sp.status, sp.email, sp.phone, sp.lodging || "不要", sp.printRequired || "不要", sp.materialUrl || "", sp.materialName || "", sp.drinksAlcohol || "", sp.shioriArticle || "", sp.postNotes || "", extractStaffNotes(sp.notes)];
+      const msNo = msNoOfRow(sp);
+      return [displayDate, ch.name, getSeminarType(displayType || "ms").label, msNo ? `第${msNo}回` : "", sp.speakerName, sp.speakerKana, sp.speakerUnit, sp.role, sp.company, sp.companyRole, titleFor(sp), STATUS[sp.status]?.label || sp.status, sp.email, sp.phone, sp.lodging || "不要", sp.printRequired || "不要", sp.materialUrl || "", sp.materialName || "", sp.drinksAlcohol || "", sp.shioriArticle || "", sp.postNotes || "", extractStaffNotes(sp.notes)];
     });
     const csv = [headers, ...rows].map(r => r.map(v => `"${(v||"").replace(/"/g,'""')}"`).join(",")).join("\n");
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob(["﻿"+csv],{type:"text/csv;charset=utf-8;"})), download:`講師一覧_${new Date().toISOString().slice(0,10)}.csv` });
     a.click();
     URL.revokeObjectURL(a.href);
     showToast(`CSVをエクスポートしました 📥（${rows.length}件）`);
-  }, [displayList, showToast, titleFor]);
+  }, [displayList, showToast, titleFor, msNoOfRow]);
 
   const todayStr = useMemo(() => toDateStr(today), [today]);
 
@@ -359,6 +364,7 @@ export default memo(function SpeakersView({ speakers, filterCh, filterSt, setFil
           const formRecvd = isTaskDone(sp.speakerChecks, 'form_recvd');
           const formPending = !formRecvd && (sp.formRequestedAt || formSentMeta?.done);
           const formPendingAt = formSentMeta?.at || sp.formRequestedAt;
+          const msNo = msNoOfRow(sp);
 
           return (
             <div key={sp._virtualKey} style={{ background:"#fff", borderRadius:14, border:`1px solid #E2E8F0`, borderLeft:`8px solid ${st.color}`, boxShadow: isToday ? `0 0 0 2px #EF9A9A, 0 8px 24px rgba(15,35,71,.06)` : isUrgent ? `0 0 0 2px #FFE066, 0 8px 24px rgba(15,35,71,.06)` : "0 8px 24px rgba(15,35,71,.06)", padding:"clamp(10px,2vw,16px)", opacity: isPast ? 0.68 : 1 }}>
@@ -387,6 +393,7 @@ export default memo(function SpeakersView({ speakers, filterCh, filterSt, setFil
                   <div style={{ marginTop:4 }}>
                     <span style={{ display:"inline-block", fontSize:"clamp(10px,1.4vw,13px)", fontWeight:700, color:"#fff", background:st.color, padding:"2px 8px", borderRadius:10 }}>{st.label}</span>
                   </div>
+                  {msNo && <div style={{ marginTop:3, fontSize:"clamp(11px,1.5vw,14px)", fontWeight:800, color:"#1565C0" }}>第{msNo}回</div>}
                   {daysUntil !== null && daysUntil >= 0 && daysUntil <= 14 && (
                     <div style={{ marginTop:4, fontSize:"clamp(10px,1.5vw,14px)", fontWeight:700, color: isToday ? "#B71C1C" : isUrgent ? "#E65100" : "#FF8F00" }}>{isToday ? "今日！" : `あと${daysUntil}日`}</div>
                   )}
@@ -642,7 +649,16 @@ export default memo(function SpeakersView({ speakers, filterCh, filterSt, setFil
               const ch = getChapter(sp.chapterId);
               return (
                 <tr key={sp.id} style={{ background: i % 2 === 0 ? "#fff" : "#FAFAFA" }}>
-                  <td style={{ padding:"5px 7px", borderBottom:"1px solid #F1F5F9", whiteSpace:"nowrap" }}>{sp.seminarDate}</td>
+                  <td style={{ padding:"5px 7px", borderBottom:"1px solid #F1F5F9", whiteSpace:"nowrap" }}>
+                    {sp.seminarDate}
+                    {(() => {
+                      // MSの行は当日の回数、基礎講座などは翌朝MSの回数を出す
+                      const no = msNoOf(sp.chapterId, sp.seminarType, sp.seminarDate);
+                      if (no) return <div>第{no}回</div>;
+                      const nextNo = rowHasNextDayMs(sp) && sp.seminarDate ? msNoOf(sp.chapterId, 'ms', nextDateStr(sp.seminarDate)) : null;
+                      return nextNo ? <div>翌朝MS 第{nextNo}回</div> : null;
+                    })()}
+                  </td>
                   <td style={{ padding:"5px 7px", borderBottom:"1px solid #F1F5F9", fontWeight:700, color: ch.color }}>{ch.name}</td>
                   <td style={{ padding:"5px 7px", borderBottom:"1px solid #F1F5F9", fontWeight:600 }}>{sp.speakerName}</td>
                   <td style={{ padding:"5px 7px", borderBottom:"1px solid #F1F5F9", fontSize:"clamp(12px,1.4vw,14px)" }}>

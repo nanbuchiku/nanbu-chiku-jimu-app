@@ -400,3 +400,19 @@ export function msNumberOf(chapterId, dateStr, base, speakers) {
   const number = t > b ? baseNo + held + 1 : baseNo - held - 1;
   return number > 0 ? { number } : null;
 }
+
+// 一覧・カード・CSVで何行もまとめて「第◯回」を出すための関数を作る。
+// 休会の行だけを単会ごとに先に取り出しておき、1行ごとに全講師を見直さないようにする。
+// 戻り値の関数: (行) → 数字 ／ MSでない・初期値が未設定・休会なら null
+export function makeMsNumberer(chapterSettings, speakers) {
+  const kyukaiByCh = {};
+  for (const s of speakers || []) {
+    if (s?.status === 'kyukai') (kyukaiByCh[s.chapterId] ||= []).push(s);
+  }
+  return (chapterId, type, dateStr) => {
+    if ((type || 'ms') !== 'ms' || !dateStr) return null;
+    const base = chapterSettings?.[chapterId]?.msBase;
+    const r = msNumberOf(chapterId, dateStr, base, kyukaiByCh[chapterId]);
+    return r?.number || null;
+  };
+}
