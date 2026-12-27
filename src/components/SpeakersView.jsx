@@ -52,7 +52,7 @@ function getSmartMail(sp, today) {
   return { label:"📣 宣伝案内", type:"promo", bg:"#1565C0" };
 }
 
-export default memo(function SpeakersView({ speakers, filterCh, filterSt, setFilterCh, setFilterSt, today, onEdit, onDelete, onDeleteNextMs, onRestoreNextMs, onDoc, onEmail, onFormUrl, onLine, updateSpeaker, showToast, showConfirm, onAdd, onDuplicate, onTasks, onMerge, chapterSettings, inboxPending = 0, onOpenInbox, allSpeakers }) {
+export default memo(function SpeakersView({ speakers, filterCh, filterSt, setFilterCh, setFilterSt, today, onEdit, onDelete, onDeleteNextMs, onRestoreNextMs, onRestoreEve, onDoc, onEmail, onFormUrl, onLine, updateSpeaker, showToast, showConfirm, onAdd, onDuplicate, onTasks, onMerge, chapterSettings, inboxPending = 0, onOpenInbox, allSpeakers }) {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [dateRange, setDateRange] = useState(() => { try { return localStorage.getItem('sp_dateRange') || "all"; } catch { return "all"; } });
@@ -373,6 +373,12 @@ export default memo(function SpeakersView({ speakers, filterCh, filterSt, setFil
                 <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", fontSize:"clamp(11px,1.3vw,13px)", color:"#78909C", marginBottom:6 }}>
                   <span>翌朝モーニングセミナーの分は削除済み</span>
                   {onRestoreNextMs && <button onClick={() => onRestoreNextMs(sp.id)} style={{ background:"#fff", color:"#1565C0", border:"1px solid #90CAF9", borderRadius:6, padding:"2px 10px", fontSize:"clamp(11px,1.3vw,13px)", fontWeight:700, cursor:"pointer" }}>↩ 翌朝MSを戻す</button>}
+                </div>
+              )}
+              {!sp._virtualType && sp.speakerChecks?._eveRemoved && (
+                <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", fontSize:"clamp(11px,1.3vw,13px)", color:"#78909C", marginBottom:6 }}>
+                  <span>前夜の{getSeminarType(sp.speakerChecks._eveRemoved.seminarType).label}の分は削除済み</span>
+                  {onRestoreEve && <button onClick={() => onRestoreEve(sp.id)} style={{ background:"#fff", color:"#1565C0", border:"1px solid #90CAF9", borderRadius:6, padding:"2px 10px", fontSize:"clamp(11px,1.3vw,13px)", fontWeight:700, cursor:"pointer" }}>↩ {getSeminarType(sp.speakerChecks._eveRemoved.seminarType).label}を戻す</button>}
                 </div>
               )}
               {sp._virtualType === 'ms' && (

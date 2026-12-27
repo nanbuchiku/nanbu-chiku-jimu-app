@@ -293,6 +293,16 @@ export default memo(function FormURLModal({ speaker: spProp, onClose, showToast,
     // 宿泊「要」のときは、講師がお迎えの要否を判断できるよう、ホテルと会場の情報をフォームに出す
     // （講師は未ログインで単会設定を読めないため、URLに入れて渡す。空の項目は入れない）
     const lodgingVal = isNew ? form.lodging : toBinaryLodging(sp.lodging);
+    // 基礎講座は、フォームの「基礎講座について」に第◯講と会場（住所・最寄駅・地図）を出すため、宿泊に関係なく渡す
+    {
+      const put = (k, v) => { const t = String(v || '').trim(); if (t) params.set(k, t); };
+      const type = (isNew ? form.seminarType : sp.seminarType) || 'ms';
+      if (type === 'kiso') {
+        put('kiso', isNew ? form.kisoNumber : (form.kisoNumber || sp.kisoNumber));
+        put('k_name', chSettings.kisoVenue || ch?.venue); put('k_addr', chSettings.kisoAddress);
+        put('k_sta', chSettings.kisoStation); put('k_map', chSettings.kisoMapUrl);
+      }
+    }
     if (lodgingVal === '要') {
       const put = (k, v) => { const t = String(v || '').trim(); if (t) params.set(k, t); };
       const type = (isNew ? form.seminarType : sp.seminarType) || 'ms';

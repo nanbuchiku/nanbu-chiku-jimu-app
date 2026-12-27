@@ -58,6 +58,16 @@ header .sub { font-size: 12px; opacity: .8; margin-top: 6px; }
 .stay-info .stay-name { font-weight: 700; }
 .stay-info .stay-sub { font-size: 13px; color: #455A64; }
 .stay-info a { color: #1565C0; font-weight: 700; }
+/* 基礎講座の講師用：基礎講座の案内と、翌朝モーニングセミナーの入力を色で分ける */
+.kiso-card .section-header { background: #2E7D32; }
+.kiso-card .section-body { background: #F1F8E9; }
+.kiso-lead { font-size: 15px; font-weight: 800; color: #1B5E20; line-height: 1.6; }
+.kiso-card .stay-info { background: #fff; border-color: #A5D6A7; margin-bottom: 0; }
+.kiso-card .stay-info .stay-head { color: #2E7D32; }
+.kiso-card .stay-info .stay-block + .stay-block { border-top-color: #A5D6A7; }
+.ms-card .section-header { background: #E65100; }
+.ms-card .section-body { background: #FFF8E1; }
+.flyer-note { background: #FFF3E0; border: 1px solid #FFB74D; border-radius: 7px; padding: 8px 12px; font-size: 13px; font-weight: 700; color: #BF360C; }
 @media (max-width: 480px) { .two-col { grid-template-columns: 1fr; } }
 
 .info-box { background: #E3F2FD; border-left: 4px solid #1565C0; border-radius: 6px; padding: 11px 14px; font-size: 12px; color: #1565C0; line-height: 1.7; }
@@ -224,7 +234,17 @@ header .sub { font-size: 12px; opacity: .8; margin-top: 6px; }
 
   <!-- ===== PAGE 2: 講話・当日準備 ===== -->
   <div id="page2">
-    <div class="section-card">
+    <!-- 基礎講座の講師用：第◯講・会場・ホテル・交通手段（基礎講座のときだけ表示） -->
+    <div class="section-card kiso-card" id="kiso-about" style="display:none;">
+      <div class="section-header">📘 基礎講座について</div>
+      <div class="section-body">
+        <div class="kiso-lead" id="kiso-about-text"></div>
+        <div id="kiso-place" class="stay-info"></div>
+        <div id="kiso-transport-slot"></div>
+      </div>
+    </div>
+
+    <div class="section-card" id="topic-section">
       <div class="section-header">🎤 講話内容</div>
       <div class="section-body">
         <div class="field" id="f-topic">
@@ -243,8 +263,9 @@ header .sub { font-size: 12px; opacity: .8; margin-top: 6px; }
     </div>
 
     <div class="section-card" id="ms-content-section" style="display:none;">
-      <div class="section-header">🌅 翌朝のモーニングセミナーについて</div>
+      <div class="section-header" id="ms-content-head">🌅 翌朝のモーニングセミナーについて</div>
       <div class="section-body">
+        <div id="ms-topic-slot"></div>
         <div class="field" id="f-ms-topic-same">
           <label>講話タイトル・内容要約<span class="req">*</span><span class="hint">前夜の内容と同じですか？</span></label>
           <div class="radio-group" id="ms-topic-same-group">
@@ -295,6 +316,7 @@ header .sub { font-size: 12px; opacity: .8; margin-top: 6px; }
           <div class="radio-group" id="transport-group">
             <label class="radio-item"><input type="radio" name="transport" value="お車"> お車</label>
             <label class="radio-item"><input type="radio" name="transport" value="電車"> 電車</label>
+            <label class="radio-item"><input type="radio" name="transport" value="バス"> バス</label>
             <label class="radio-item"><input type="radio" name="transport" value="その他"> その他</label>
           </div>
           <div class="error-msg" id="transport-error">交通手段を選択してください</div>
@@ -557,14 +579,16 @@ const urlReceipt = urlParams.get('receipt') || '';
 // 基礎講座・経営者の集い・倫理経営講演会は前夜開催で、翌朝のモーニングセミナー分の入力欄も追加で出す
 // （事務局アプリで翌朝MSだけ消した行は noms=1 が付き、翌朝MSの入力欄を出さない）
 const hasNextDayMs = (urlType === 'kiso' || urlType === 'tsudoi' || urlType === 'koen') && urlParams.get('noms') !== '1';
+// 基礎講座は前夜の講話タイトル・内容要約を聞かない（第◯講のテキストで決まっているため）。
+// 講師に書いてもらうのは翌朝モーニングセミナーの講話タイトル・内容要約だけ（topic と【内容要約】に保存）
+const isKisoForm = urlType === 'kiso';
+const urlKiso = /^\d{1,2}$/.test(urlParams.get('kiso') || '') ? Number(urlParams.get('kiso')) : null;
 
 // 宿泊「要」のときに出す、ご宿泊予定のホテルと会場の案内（値はフォームURLで渡される）
-function renderStayInfo() {
-  const box = document.getElementById('stay-info');
-  if (!box) return;
-  const p = k => (urlParams.get(k) || '').trim();
+const stayParam = k => (urlParams.get(k) || '').trim();
+function stayBlock(head, name, addr, sta, map) {
   const safeUrl = u => /^https:\/\//i.test(u) ? u : '';
-  const block = (head, name, addr, sta, map) => {
+  {
     if (!name && !addr && !map) return null;
     const div = document.createElement('div'); div.className = 'stay-block';
     const h = document.createElement('div'); h.className = 'stay-head'; h.textContent = head; div.appendChild(h);
@@ -574,7 +598,12 @@ function renderStayInfo() {
     const url = safeUrl(map);
     if (url) { const l = document.createElement('a'); l.href = url; l.target = '_blank'; l.rel = 'noopener'; l.textContent = '📍 Googleマップで開く'; div.appendChild(l); }
     return div;
-  };
+  }
+}
+function renderStayInfo() {
+  const box = document.getElementById('stay-info');
+  if (!box) return;
+  const p = stayParam, block = stayBlock;
   const blocks = [];
   const hotel = block('🏨 ご宿泊予定のホテル', p('h_name'), p('h_addr'), p('h_sta'), p('h_map'));
   if (hotel) blocks.push(hotel);
@@ -588,6 +617,39 @@ function renderStayInfo() {
   const msVenue = block('🏢 会場（翌朝モーニングセミナー）', p('m_name'), p('m_addr'), '', p('m_map'));
   if (msVenue) blocks.push(msVenue);
   box.replaceChildren(...blocks);
+}
+
+// 基礎講座の講師用：「基礎講座について」に第◯講・会場・（前泊のとき）ホテルを出す
+function renderKisoAbout(n) {
+  const t = document.getElementById('kiso-about-text');
+  if (t) t.textContent = n ? `${kisoTitleFor(n)}　となります。` : '講座番号（第◯講）は決まり次第、事務局からご連絡いたします。';
+  const box = document.getElementById('kiso-place');
+  if (!box) return;
+  const blocks = [];
+  const venue = stayBlock('🏢 基礎講座の会場', stayParam('k_name'), stayParam('k_addr'), stayParam('k_sta'), stayParam('k_map'));
+  if (venue) blocks.push(venue);
+  else {
+    const div = document.createElement('div'); div.className = 'stay-block';
+    div.innerHTML = '<div class="stay-head">🏢 基礎講座の会場</div><div class="stay-sub">会場は事務局からご連絡いたします。</div>';
+    blocks.push(div);
+  }
+  if (urlLodging === '要') {
+    const hotel = stayBlock('🏨 ご宿泊予定のホテル', stayParam('h_name'), stayParam('h_addr'), stayParam('h_sta'), stayParam('h_map'));
+    if (hotel) blocks.push(hotel);
+    else {
+      const div = document.createElement('div'); div.className = 'stay-block';
+      div.innerHTML = '<div class="stay-head">🏨 ご宿泊予定のホテル</div><div class="stay-sub">ホテルは決まり次第、事務局からご連絡いたします。</div>';
+      blocks.push(div);
+    }
+  }
+  box.replaceChildren(...blocks);
+}
+function setKisoNumber(n) {
+  if (!n) return;
+  const inp = document.getElementById('kisoNumber'); if (inp) inp.value = n;
+  const disp = document.getElementById('kisoNumberDisplay'); if (disp) disp.textContent = kisoTitleFor(n);
+  const ev = document.getElementById('ev-kiso-num'); if (ev) ev.textContent = kisoTitleFor(n);
+  if (isKisoForm) renderKisoAbout(n);
 }
 
 const SEMINAR_LABELS = { ms:'モーニングセミナー', kiso:'倫理経営基礎講座', koen:'倫理経営講演会', tsudoi:'経営者の集い', evening:'イブニングセミナー', other:'自主企画' };
@@ -643,6 +705,39 @@ document.addEventListener('DOMContentLoaded', () => {
     if (infoBox) { infoBox.innerHTML = '📋 このフォームは<strong>倫理経営基礎講座</strong>講師依頼の確認用です。<br>ご入力いただいた情報はチラシ・当日資料として使用いたします。'; }
     const kisoInput = document.getElementById('kisoNumber');
     if (kisoInput) { kisoInput.addEventListener('input', function() { const el = document.getElementById('ev-kiso-num'); if (el) el.textContent = this.value ? '第' + this.value + '講' : '—'; }); }
+
+    // 2ページ目：「基礎講座について」（第◯講・会場・ホテル・交通手段）を出し、
+    // 講話タイトル・内容要約は「モーニングセミナーについて」の中で聞く（基礎講座の講話タイトルは無いため）
+    document.getElementById('kiso-about').style.display = 'block';
+    renderKisoAbout(urlKiso);
+    setKisoNumber(urlKiso);
+    const transport = document.getElementById('f-transport');
+    document.getElementById('kiso-transport-slot').appendChild(transport);
+    transport.querySelector('label').innerHTML = '交通手段を選んでください<span class="req">*</span>';
+    document.getElementById('topic-section').style.display = 'none';
+    if (hasNextDayMs) {
+      const msCard = document.getElementById('ms-content-section');
+      msCard.classList.add('ms-card');
+      if (urlDate) {
+        const d2 = new Date(urlDate + 'T00:00:00'); d2.setDate(d2.getDate() + 1);
+        document.getElementById('ms-content-head').textContent = `🌅 モーニングセミナーについて（${d2.getMonth()+1}月${d2.getDate()}日 ${"日月火水木金土"[d2.getDay()]}曜日）`;
+      } else {
+        document.getElementById('ms-content-head').textContent = '🌅 モーニングセミナーについて';
+      }
+      const slot = document.getElementById('ms-topic-slot');
+      slot.insertAdjacentHTML('beforeend', '<div class="flyer-note">📣 講話タイトルと内容要約は、集客用チラシへ掲載します。</div>');
+      slot.appendChild(document.getElementById('f-topic'));
+      slot.appendChild(document.getElementById('f-summary'));
+      slot.style.display = 'grid'; slot.style.gap = '16px';
+      // 「前夜と共通／別に入力する」は基礎講座では聞かない
+      document.getElementById('f-ms-topic-same').style.display = 'none';
+      document.getElementById('ms-topic-detail').style.display = 'none';
+      // 資料の「前夜と共通」は「基礎講座と共通」と書く
+      const matSame = document.querySelector('input[name="msMaterialSame"][value="same"]');
+      if (matSame) matSame.parentNode.lastChild.textContent = ' 基礎講座と共通';
+      const matHint = document.querySelector('#f-ms-material-same .hint');
+      if (matHint) matHint.textContent = '基礎講座と同じ資料を使いますか？';
+    }
   }
 
   // 基礎講座・経営者の集い: 翌朝MS分の入力欄（タイトル・資料の共通/別選択、当日朝のお迎え）を表示
@@ -706,13 +801,7 @@ async function prefillFromDB() {
     };
 
     // ページ1
-    if (data.kiso_number) {
-      setVal('kisoNumber', data.kiso_number);
-      const kisoDisplay = document.getElementById('kisoNumberDisplay');
-      if (kisoDisplay) kisoDisplay.textContent = kisoTitleFor(data.kiso_number);
-      const evKiso = document.getElementById('ev-kiso-num');
-      if (evKiso) evKiso.textContent = kisoTitleFor(data.kiso_number);
-    }
+    if (data.kiso_number) setKisoNumber(data.kiso_number);
     setVal('speakerKana', data.speaker_kana);
     setVal('company',     data.company);
     let companyRole = data.company_role || '';
@@ -723,9 +812,11 @@ async function prefillFromDB() {
     setVal('phone', data.phone);
 
     // ページ2
-    setVal('topic', data.topic);
+    // 基礎講座：講師に聞くのは翌朝MSの講話タイトル・内容要約。以前「別に入力」で答えていたら、そちらを入れる
+    const kisoMsSum = isKisoForm && data.ms_topic && data.notes ? data.notes.match(/【MS内容要約】\n([\s\S]*?)(?=\n【|$)/) : null;
+    setVal('topic', isKisoForm && data.ms_topic ? data.ms_topic : data.topic);
     if (data.notes) {
-      const sm = data.notes.match(/【内容要約】\n([\s\S]*?)(?=\n【|$)/);
+      const sm = kisoMsSum || data.notes.match(/【内容要約】\n([\s\S]*?)(?=\n【|$)/);
       if (sm) { document.getElementById('summary').value = sm[1].trim(); updateCharCount(); }
       const tm = data.notes.match(/【交通手段】([^\n]+)/);
       if (tm) triggerRadio('transport', tm[1].trim());
@@ -748,7 +839,9 @@ async function prefillFromDB() {
 
     // 基礎講座・経営者の集い: 翌朝MS分の既存回答を復元
     if (hasNextDayMs) {
-      if (data.ms_topic) {
+      if (isKisoForm) {
+        // 基礎講座は「前夜と共通／別」を聞かない（上でMSの講話タイトル・内容要約を入れた）
+      } else if (data.ms_topic) {
         triggerRadio('msTopicSame', 'diff');
         setVal('msTopic', data.ms_topic);
         if (data.notes) {
@@ -961,14 +1054,17 @@ function validatePage1() {
 
 function validatePage2() {
   let ok = true;
-  ok = required('topic',  'f-topic')   && ok;
-  ok = required('summary','f-summary') && ok;
+  // 基礎講座で翌朝MSも無いときは、講話タイトル・内容要約を聞かない
+  if (!(isKisoForm && !hasNextDayMs)) {
+    ok = required('topic',  'f-topic')   && ok;
+    ok = required('summary','f-summary') && ok;
+  }
   ok = requiredRadio('transport','transport-error','f-transport') && ok;
 
   // 基礎講座・経営者の集い: 翌朝MS分の入力
   if (hasNextDayMs) {
-    ok = requiredRadio('msTopicSame','ms-topic-same-error','f-ms-topic-same') && ok;
-    if (document.querySelector('input[name="msTopicSame"]:checked')?.value === 'diff') {
+    if (!isKisoForm) ok = requiredRadio('msTopicSame','ms-topic-same-error','f-ms-topic-same') && ok;
+    if (!isKisoForm && document.querySelector('input[name="msTopicSame"]:checked')?.value === 'diff') {
       ok = required('msTopic','f-ms-topic') && ok;
       ok = required('msSummary','f-ms-summary') && ok;
     }
@@ -1349,12 +1445,26 @@ function openConfirmationMail(payload, extraUrls) {
     '【② 開催情報】',
     `　セミナー種別：${seminarLabel}`,
     `　開催日　　　：${dateLine}`,
+    ...(isKisoForm ? [
+      `　基礎講座　　：${payload.kiso_number ? kisoTitleFor(Number(payload.kiso_number)) : '未定'}`,
+      ...(hasNextDayMs ? [
+        '',
+        '【③ モーニングセミナー】',
+        `　講話タイトル：${payload.topic || ''}`,
+        `　内容要約：`,
+        `${val('summary') || '（未記入）'}`,
+        `　資料　　　　：${document.querySelector('input[name="msMaterialSame"]:checked')?.value === 'diff' ? '別に用意' : '基礎講座と共通'}`,
+        `　当日朝お迎え：${radio('msPickup') || '未回答'}`,
+      ] : []),
+      '',
+    ] : [
     `　テーマ　　　：${payload.topic || ''}`,
     '',
     '【③ 内容要約】',
     `${val('summary') || '（未記入）'}`,
     '',
-    ...(hasNextDayMs ? [
+    ]),
+    ...(hasNextDayMs && !isKisoForm ? [
       '【③-2 モーニングセミナー内容】',
       document.querySelector('input[name="msTopicSame"]:checked')?.value === 'diff'
         ? `　タイトル　　：${val('msTopic') || ''}\n${val('msSummary') || ''}`
@@ -1433,7 +1543,7 @@ async function submitForm() {
   const effectiveLodging = (urlLodging === '要' || urlLodging === '不要') ? urlLodging : radio('lodging');
 
   // 基礎講座・経営者の集い: 翌朝MS分（前夜と別入力の場合のみ内容要約を保存。お迎えは常に保存）
-  const msTopicDiff = hasNextDayMs && radio('msTopicSame') === 'diff';
+  const msTopicDiff = hasNextDayMs && !isKisoForm && radio('msTopicSame') === 'diff';
   const msMaterialDiff = hasNextDayMs && radio('msMaterialSame') === 'diff';
 
   // 備考にまとめる情報（DBに余計なカラムを増やさないため）

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { CHAPTERS, DISTRICT_ID } from './constants';
 import { db, fromDB, toDB, toDBPatch, taskFromDB, taskToDB, emailFromDB, safeInsertTask, safeInsertTasks, safeUpdateTask } from './lib/supabase';
 import { diffFields, mergeSpeakerChecks, promoteExtraPhoto, markManualReceipt } from './lib/speakerPatch';
-import { getChapter, formatDate, getWeekDates, realToday, buildSpeakerTasks, toDateStr, getSeminarType, hasNextDayMs, rowHasNextDayMs, titleBoxLines } from './utils';
+import { getChapter, formatDate, getWeekDates, realToday, buildSpeakerTasks, toDateStr, getSeminarType, hasNextDayMs, rowHasNextDayMs, titleBoxLines, nextDateStr, msTitleOf } from './utils';
 import { findSameSpeaker, hasSpeakerAnswer } from './lib/speakerGuard';
 import { OV, MOD, MH, BC, BG, BP } from './styles';
 import { initFontScale, applyFontScale, SCALE_OPTIONS, getCurrentScale } from './lib/fontScale';
@@ -683,9 +683,10 @@ export default function App() {
     };
     setConfirm({
       msg: `${sp ? speakerDeleteLabel(sp) : 'この講師データ'}\nを削除しますか？` +
-        (sp && rowHasNextDayMs(sp) ? '\n（翌朝MSの分も一緒に消えます）' : ''),
+        (sp && rowHasNextDayMs(sp) ? `\n\n「両方削除」…${getSeminarType(sp.seminarType).label}と翌朝MSの両方が消えます\n「${getSeminarType(sp.seminarType).label}だけ削除」…翌朝MSは残ります` : ''),
+      ...(sp && rowHasNextDayMs(sp) ? { altLabel: `${getSeminarType(sp.seminarType).label}だけ削除`, onAlt: () => deleteEveOnlyRef.current?.(id) } : {}),
       warning: answered ? ANSWER_WARNING : null,
-      okLabel: answered ? '回答ごと削除する' : null,
+      okLabel: answered ? '回答ごと削除する' : (sp && rowHasNextDayMs(sp) ? '両方削除' : null),
       danger: true,
       onOk: runDelete,
     });
@@ -704,7 +705,7 @@ export default function App() {
       danger: true,
       onOk: async () => {
         const ok = await updateSpeaker(id, { speakerChecks: { ...(sp.speakerChecks || {}), _noNextDayMs: new Date().toISOString() } });
-        if (ok) showToast('翌朝MSの分だけ削除しました（基礎講座のカードの「↩ 翌朝MSを戻す」で戻せます）');
+        if (ok) showToast('翌朝MSの分だけ削除しました', { actionLabel: '取り消し', action: () => restoreNextDayMsRef.current?.(id) });
       },
     });
   }, [showToast, updateSpeaker]);
@@ -715,6 +716,69 @@ export default function App() {
     const ok = await updateSpeaker(id, { speakerChecks: rest });
     if (ok) showToast('翌朝MSの分を戻しました ✓');
   }, [showToast, updateSpeaker]);
+
+  // 前夜（基礎講座など）だけを消し、翌朝MSを残す。行をMSの行に変え、元に戻せるよう前夜の情報を控えておく
+  // （前夜と翌朝MSは同じ1行のため。講師の回答・写真・資料はそのまま残る）
+  const SUMMARY_RE = /【内容要約】\n[\s\S]*?(?=\n【|$)/;
+  const MS_SUMMARY_RE = /\n?【MS内容要約】\n([\s\S]*?)(?=\n【|$)/;
+  const deleteEveOnly = useCallback(id => {
+    const sp = speakersRef.current.find(s => s.id === id);
+    if (!sp || !sp.seminarDate || !rowHasNextDayMs(sp)) return;
+    const ch = getChapter(sp.chapterId);
+    const eveLabel = getSeminarType(sp.seminarType).label;
+    const msDate = nextDateStr(sp.seminarDate);
+    setConfirm({
+      msg: `${ch.name}単会　${sp.speakerName || ''} 氏\n${eveLabel}（${formatDate(sp.seminarDate)}）の分だけを削除しますか？\n\n翌朝モーニングセミナー（${formatDate(msDate)}）は残ります。\n講師の回答・写真・資料もそのまま残ります。`,
+      okLabel: `${eveLabel}だけ削除する`,
+      danger: true,
+      onOk: async () => {
+        const notes = sp.notes || '';
+        const msSum = notes.match(MS_SUMMARY_RE);
+        const eveSum = notes.match(SUMMARY_RE);
+        // 翌朝MSの内容要約が別にあれば、それをMSの内容要約にする
+        const newNotes = msSum
+          ? (eveSum ? notes.replace(SUMMARY_RE, `【内容要約】\n${msSum[1].trim()}`) : notes).replace(MS_SUMMARY_RE, '')
+          : notes;
+        const backup = {
+          at: new Date().toISOString(), seminarType: sp.seminarType, topic: sp.topic || '', msTopic: sp.msTopic || '',
+          kisoNumber: sp.kisoNumber || null, eveSummary: msSum && eveSum ? eveSum[0] : '',
+        };
+        const ok = await updateSpeaker(id, {
+          seminarType: 'ms', seminarDate: msDate, topic: msTitleOf(sp), msTopic: '', kisoNumber: null,
+          ...(newNotes !== notes ? { notes: newNotes } : {}),
+          speakerChecks: { ...(sp.speakerChecks || {}), _eveRemoved: backup },
+        });
+        if (ok) showToast(`${eveLabel}の分だけ削除しました`, { actionLabel: '取り消し', action: () => restoreEveRef.current?.(id) });
+      },
+    });
+  }, [showToast, updateSpeaker]);
+  const deleteEveOnlyRef = useRef(null);
+  deleteEveOnlyRef.current = deleteEveOnly;
+  const restoreNextDayMsRef = useRef(null);
+  restoreNextDayMsRef.current = restoreNextDayMs;
+  const restoreEve = useCallback(async id => {
+    const sp = speakersRef.current.find(s => s.id === id);
+    const b = sp?.speakerChecks?._eveRemoved;
+    if (!sp || !b || !sp.seminarDate) return;
+    const prev = new Date(sp.seminarDate + 'T00:00:00'); prev.setDate(prev.getDate() - 1);
+    const { _eveRemoved, ...rest } = sp.speakerChecks || {};
+    const curTopic = sp.topic || '';
+    // MSの題が前夜と違えば、MSの題として残す
+    const msTopic = curTopic && curTopic !== b.topic ? curTopic : (b.msTopic || '');
+    let notes = sp.notes || '';
+    if (b.eveSummary) {
+      const curSum = notes.match(SUMMARY_RE);
+      const msPart = curSum ? `\n【MS内容要約】\n${curSum[0].replace(/^【内容要約】\n/, '').trim()}` : '';
+      notes = curSum ? notes.replace(SUMMARY_RE, b.eveSummary + msPart) : notes;
+    }
+    const ok = await updateSpeaker(id, {
+      seminarType: b.seminarType, seminarDate: toDateStr(prev), topic: b.topic || curTopic, msTopic,
+      kisoNumber: b.kisoNumber || null, ...(notes !== (sp.notes || '') ? { notes } : {}), speakerChecks: rest,
+    });
+    if (ok) showToast(`${getSeminarType(b.seminarType).label}の分を戻しました ✓`);
+  }, [showToast, updateSpeaker]);
+  const restoreEveRef = useRef(null);
+  restoreEveRef.current = restoreEve;
 
   const addOrUpdateSpeaker = useCallback(async input => {
     setIsSaving(true);
@@ -1425,7 +1489,7 @@ ${ch.name}単会事務局`;
           <ErrorBoundary key={tab}>
             {tab === "dashboard" && <Dashboard speakers={scopedSpeakers} tasks={scopedTasks} weekDates={weekDates} today={today} onView={onViewDoc} setTab={setTab} onFormUrl={setFormUrlModal} onGoSpeakers={onGoSpeakers} onAddForDate={onAddSpeakerForDate} updateSpeaker={updateSpeaker} showToast={showToast} chapterSettings={chapterSettings} onOpenSettings={() => setSettingsOpen(true)} scopeChapter={scopeChapter} currentUserName={currentUserName} showTutorial={showTutorial} onCloseTutorial={closeTutorial} />}
             {tab === "calendar"  && <CalendarView speakers={speakers} weekDates={weekDates} weekOffset={weekOffset} setWeekOffset={setWeekOffset} today={today} onSpeaker={onViewDoc} onAddForDate={onAddSpeakerForDate} scopeChapter={scopeChapter} />}
-            {tab === "speakers"  && <SpeakersView speakers={scopedSpeakers} allSpeakers={speakers} filterCh={filterCh} filterSt={filterSt} setFilterCh={onSetFilterCh} setFilterSt={onSetFilterSt} today={today} onEdit={onEditSpeaker} onDelete={deleteSpeaker} onDeleteNextMs={deleteNextDayMs} onRestoreNextMs={restoreNextDayMs} onDoc={onViewDoc} onEmail={setEmailModal} onFormUrl={setFormUrlModal} onLine={openLine} updateSpeaker={updateSpeaker} showToast={showToast} showConfirm={showConfirm} onAdd={onAddSpeaker} onDuplicate={onDuplicateSpeaker} onTasks={onOpenSpeakerTasks} onMerge={requestMerge} chapterSettings={chapterSettings} inboxPending={inboxPending} onOpenInbox={() => { setInboxOpen(true); loadSubmissions(); }} />}
+            {tab === "speakers"  && <SpeakersView speakers={scopedSpeakers} allSpeakers={speakers} filterCh={filterCh} filterSt={filterSt} setFilterCh={onSetFilterCh} setFilterSt={onSetFilterSt} today={today} onEdit={onEditSpeaker} onDelete={deleteSpeaker} onDeleteNextMs={deleteNextDayMs} onRestoreNextMs={restoreNextDayMs} onRestoreEve={restoreEve} onDoc={onViewDoc} onEmail={setEmailModal} onFormUrl={setFormUrlModal} onLine={openLine} updateSpeaker={updateSpeaker} showToast={showToast} showConfirm={showConfirm} onAdd={onAddSpeaker} onDuplicate={onDuplicateSpeaker} onTasks={onOpenSpeakerTasks} onMerge={requestMerge} chapterSettings={chapterSettings} inboxPending={inboxPending} onOpenInbox={() => { setInboxOpen(true); loadSubmissions(); }} />}
             {tab === "document"  && <DocumentView speakers={speakers} docSpeaker={docSpeaker} setDocSpeaker={setDocSpeaker} today={today} chapterSettings={chapterSettings} showToast={showToast} showConfirm={showConfirm} />}
             {tab === "tasks"     && <TasksView tasks={scopedTasks} emails={emails} today={today} newTask={newTask} setNewTask={setNewTask} onToggle={onToggleTask} onDelete={onDeleteTask} onAdd={onAddTask} onAddBatch={onAddBatchTask} onUpdate={onUpdateTask} onDeleteDone={onDeleteDoneTasks} onAddTaskDirect={onAddTaskDirect} onAddTaskBatchDirect={onAddTaskBatchDirect} showToast={showToast} lockChapterId={scopeChapter} />}
             {tab === "sptasks"   && <SpeakerTasksView speakers={scopedSpeakers} today={today} updateSpeaker={updateSpeaker} showToast={showToast} onEmail={setEmailModal} onEdit={onEditSpeaker} currentUserName={currentUserName} focusId={focusSpeakerId} onFocusHandled={() => setFocusSpeakerId(null)} />}
@@ -1621,6 +1685,9 @@ ${ch.name}単会事務局`;
             )}
             <div style={{ display:"flex", gap:8, justifyContent:"flex-end" }}>
               <button style={BC} onClick={() => setConfirm(null)}>キャンセル</button>
+              {confirm.altLabel && (
+                <button style={{ ...BC, color:"#B71C1C", borderColor:"#EF9A9A", fontWeight:700 }} onClick={() => { const alt = confirm.onAlt; setConfirm(null); alt(); }}>{confirm.altLabel}</button>
+              )}
               <button style={{ ...BP, background: (confirm.okLabel && !confirm.danger) ? "#061B44" : "#B71C1C" }} onClick={() => { confirm.onOk(); setConfirm(null); }}>{confirm.okLabel || "削除する"}</button>
             </div>
           </div>

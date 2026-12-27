@@ -17,6 +17,7 @@ const DEFAULTS = ch => ({
   kisoVenue:       '',
   kisoAddress:     '',
   kisoMapUrl:      '',
+  kisoStation:     '',
   kisoDayOfWeek:   '',
   kisoTime:        '',
   kisoTextChapter: '',
@@ -145,6 +146,9 @@ export default function SettingsModal({ chapterSettings, onSave, onClose, saving
           </Row>
           <Row label="基礎講座住所">
             <Inp value={form.kisoAddress} onChange={v => set('kisoAddress', v)} placeholder="例: さいたま市○○区..." />
+          </Row>
+          <Row label="基礎講座会場の最寄駅">
+            <Inp value={form.kisoStation} onChange={v => set('kisoStation', v)} placeholder="例: 志木駅 徒歩5分" />
           </Row>
           <Row label="基礎講座会場地図URL">
             <Inp value={form.kisoMapUrl} onChange={v => set('kisoMapUrl', v)} placeholder="https://maps.app.goo.gl/..." />
