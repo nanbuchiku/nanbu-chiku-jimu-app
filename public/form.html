@@ -622,7 +622,7 @@ function renderStayInfo() {
 // 基礎講座の講師用：「基礎講座について」に第◯講・会場・（前泊のとき）ホテルを出す
 function renderKisoAbout(n) {
   const t = document.getElementById('kiso-about-text');
-  if (t) t.textContent = n ? `${kisoTitleFor(n)}　となります。` : '講座番号（第◯講）は決まり次第、事務局からご連絡いたします。';
+  if (t) t.textContent = n ? `テキスト：${kisoTitleFor(n)}` : 'テキスト：決まり次第、事務局からご連絡いたします';
   const box = document.getElementById('kiso-place');
   if (!box) return;
   const blocks = [];
